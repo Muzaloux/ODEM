@@ -7,6 +7,7 @@ const types = {
   quotations: "QUOTATION",
   orders: "SALES_ORDER",
   invoices: "INVOICE",
+  deliveries: "DELIVERY_NOTE",
 } as const;
 
 export default async function PortalDocumentDetail({
@@ -19,7 +20,7 @@ export default async function PortalDocumentDetail({
     auth(),
   ]);
   if (!session?.user?.customerId) redirect(`/${locale}/portal/status`);
-  if (!(section in types)) notFound();
+  if (!Object.hasOwn(types, section)) notFound();
   const doc = await prisma.commercialDocument.findFirst({
     where: {
       id,
@@ -79,9 +80,13 @@ export default async function PortalDocumentDetail({
         ? fr
           ? "Facture"
           : "Invoice"
-        : fr
-          ? "Devis"
-          : "Quotation";
+        : section === "deliveries"
+          ? fr
+            ? "Bon de livraison"
+            : "Delivery note"
+          : fr
+            ? "Devis"
+            : "Quotation";
   const customerName = String(
     snapshot.customerName ?? snapshot.tradingName ?? "ODEM customer",
   );

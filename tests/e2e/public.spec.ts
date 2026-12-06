@@ -18,3 +18,14 @@ test("customer and employee sign-in pages are separate", async ({ page }) => {
   await page.goto("/en/admin/login");
   await expect(page.getByRole("heading", { name: /Welcome back/ })).toBeVisible();
 });
+
+test("public visitors cannot read the private product catalogue or media", async ({ page }) => {
+  await page.goto("/en/products");
+  await expect(page).toHaveURL(/\/en\/login\?/);
+  const catalogue = await page.request.get("/api/catalog/products");
+  expect(catalogue.status()).toBe(401);
+  const productMedia = await page.request.get("/api/portal/media/mentos-roll.jpeg");
+  expect(productMedia.status()).toBe(401);
+  const adminApi = await page.request.get("/api/admin/products");
+  expect(adminApi.status()).toBe(401);
+});

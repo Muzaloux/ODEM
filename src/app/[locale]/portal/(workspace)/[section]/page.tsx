@@ -7,12 +7,13 @@ const sections = {
   quotations: { type: "QUOTATION", en: "Quotations", fr: "Devis", detail: "quotations" },
   orders: { type: "SALES_ORDER", en: "Orders", fr: "Commandes", detail: "orders" },
   invoices: { type: "INVOICE", en: "Invoices", fr: "Factures", detail: "invoices" },
+  deliveries: { type: "DELIVERY_NOTE", en: "Deliveries", fr: "Livraisons", detail: "deliveries" },
 } as const;
 
 export default async function PortalDocumentList({ params }: { params: Promise<{ locale: string; section: string }> }) {
   const [{ locale, section }, session] = await Promise.all([params, auth()]);
   if (!session?.user?.customerId) redirect(`/${locale}/portal/status`);
-  if (!(section in sections)) notFound();
+  if (!Object.hasOwn(sections, section)) notFound();
   const config = sections[section as keyof typeof sections];
   const fr = locale === "fr";
   const docs = await prisma.commercialDocument.findMany({

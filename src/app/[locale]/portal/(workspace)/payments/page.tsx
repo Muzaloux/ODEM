@@ -1,0 +1,11 @@
+import { redirect } from "next/navigation";
+import { auth } from "@/auth";
+import { prisma } from "@/lib/prisma";
+
+export default async function CustomerPaymentsPage({ params }: { params: Promise<{ locale: string }> }) {
+  const [{ locale }, session] = await Promise.all([params, auth()]);
+  if (!session?.user?.customerId) redirect(`/${locale}/portal/status`);
+  const fr = locale === "fr";
+  const payments = await prisma.customerPayment.findMany({ where: { customerId: session.user.customerId, status: "CONFIRMED" }, orderBy: { receivedAt: "desc" }, take: 100, select: { id: true, reference: true, method: true, amount: true, currency: true, receivedAt: true, externalReference: true, allocations: { select: { amount: true, invoice: { select: { reference: true } } } } } });
+  return <div className="container portal-page"><div className="portal-page-heading"><div><p className="eyebrow">ODEM · {fr ? "ACTIVITÉ FINANCIÈRE" : "FINANCIAL ACTIVITY"}</p><h1>{fr ? "Paiements confirmés" : "Confirmed payments"}</h1><p>{fr ? "Consultez les paiements confirmés et leur affectation aux factures." : "Review confirmed payments and how they have been allocated to invoices."}</p></div></div>{payments.length ? <div className="portal-table-wrap"><table><thead><tr><th>{fr ? "Référence" : "Reference"}</th><th>{fr ? "Date" : "Date"}</th><th>{fr ? "Méthode" : "Method"}</th><th>{fr ? "Facture" : "Invoice"}</th><th>{fr ? "Montant" : "Amount"}</th></tr></thead><tbody>{payments.map((payment) => <tr key={payment.id}><td>{payment.reference}</td><td>{new Intl.DateTimeFormat(fr ? "fr-CM" : "en-CM", { dateStyle: "medium", timeZone: "Africa/Douala" }).format(payment.receivedAt)}</td><td>{payment.method.replaceAll("_", " ")}</td><td>{payment.allocations.length ? payment.allocations.map((allocation) => allocation.invoice.reference).join(", ") : (fr ? "Non affecté" : "Unallocated")}</td><td>{new Intl.NumberFormat(fr ? "fr-CM" : "en-CM", { style: "currency", currency: payment.currency, maximumFractionDigits: 0 }).format(Number(payment.amount))}</td></tr>)}</tbody></table></div> : <div className="portal-empty-inline"><h2>{fr ? "Aucun paiement confirmé" : "No confirmed payments"}</h2><p>{fr ? "Les paiements apparaîtront ici après confirmation par ODEM." : "Payments appear here after they have been confirmed by ODEM."}</p></div>}</div>;
+}
