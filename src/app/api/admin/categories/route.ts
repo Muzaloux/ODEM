@@ -1,0 +1,6 @@
+import { prisma } from "@/lib/prisma";
+import { apiError, jsonBodyError, requireApiPermission } from "@/lib/api-security";
+import { categorySchema } from "@/features/catalogue/validation";
+import { saveCategory } from "@/features/catalogue/catalogue.service";
+export async function GET() { try { await requireApiPermission("products.view"); const categories = await prisma.productCategory.findMany({ orderBy: [{ displayOrder: "asc" }, { nameEn: "asc" }], include: { _count: { select: { products: true } } } }); return Response.json({ items: categories }); } catch (error) { return apiError(error); } }
+export async function POST(request: Request) { let userId: string; try { userId = await requireApiPermission("categories.manage"); } catch (error) { return apiError(error); } let body: unknown; try { body = await request.json(); } catch { return jsonBodyError(); } const parsed = categorySchema.safeParse(body); if (!parsed.success) return Response.json({ error: "Invalid category information.", issues: parsed.error.flatten() }, { status: 400 }); try { const category = await saveCategory(parsed.data); await prisma.auditLog.create({ data: { userId, action: "category.created", entity: "ProductCategory", entityId: category.id } }); return Response.json(category, { status: 201 }); } catch (error) { return apiError(error); } }

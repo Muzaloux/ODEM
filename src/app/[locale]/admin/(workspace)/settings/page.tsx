@@ -1,0 +1,5 @@
+import { auth } from "@/auth";
+import { prisma } from "@/lib/prisma";
+import { requirePermission } from "@/lib/permissions";
+import { CompanyEditor } from "@/components/company-editor";
+export default async function SettingsPage(){const session=await auth();if(!session?.user)return null;await requirePermission(session.user.id,"settings.view");const profile=await prisma.companyProfile.findFirst();return <><h1>Company profile and settings</h1><p className="muted">Edit the business identity used across ODEM Business Suite.</p>{await (async()=>{try{await requirePermission(session.user.id,"company.manage");return <CompanyEditor profile={profile?{registeredName:profile.registeredName,tradingName:profile.tradingName,address:profile.address,telephone:profile.telephone,email:profile.email,websiteUrl:profile.websiteUrl??"",niu:profile.niu??"",rccm:profile.rccm??"",legalStructure:profile.legalStructure??"",generalManager:profile.generalManager,businessDescription:profile.businessDescription}:null}/>;}catch{return <p className="panel">You have view access only.</p>;}})()}</>;}

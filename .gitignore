@@ -1,0 +1,27 @@
+node_modules/
+.next/
+src/generated/
+out/
+dist/
+coverage/
+playwright-report/
+test-results/
+.env
+.env.*
+!.env.example
+reference/
+references/
+uploads/
+backups/
+*.log
+*.tsbuildinfo
+.DS_Store
+
+# Product media served only through authenticated application routes.
+/private/
+
+# Local source/reference image kit; deployable website images live in public/media.
+/src/ODEM-product-image-kit/
+
+# Local Netlify folder
+.netlify
