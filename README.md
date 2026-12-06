@@ -1,6 +1,6 @@
 # ODEM Business Suite
 
-ODEM is a bilingual business-suite foundation for ETS ODEM in Douala. It includes working foundations for catalogue/inventory, CRM/suppliers, procurement/finance, sales documents and receivables, a public catalogue and enquiry workflow, and limited Phase 7 notifications/search. It is not a complete ERP or production-ready release. See the phase reports for implemented scope and remaining work.
+ODEM is a bilingual business-suite foundation for ETS ODEM in Douala. It includes catalogue/inventory, CRM/suppliers, procurement/finance, sales documents and receivables, a public corporate website, a private B2B customer portal, and employee administration. It is not a complete ERP or production-ready release. See the phase reports and the [customer portal implementation report](docs/CUSTOMER-PORTAL-IMPLEMENTATION.md) for implemented scope and remaining work.
 
 See [the roadmap](docs/ROADMAP.md), phase reports, and the [production-readiness audit](docs/PHASE-08-PRODUCTION-READINESS-AUDIT.md) for verified scope and outstanding release gates.
 
