@@ -16,3 +16,11 @@ export function customerApiError(error: unknown) {
   if (error instanceof InventoryError) return Response.json({ error: error.message, code: error.code }, { status: error.status, headers: { "Cache-Control": "private, no-store" } });
   return Response.json({ error: "The request could not be completed.", code: "INTERNAL_ERROR" }, { status: 500, headers: { "Cache-Control": "private, no-store" } });
 }
+
+export function rejectCrossOriginForm(request: Request) {
+  const origin = request.headers.get("origin");
+  if (origin && origin !== new URL(request.url).origin) {
+    return Response.json({ error: "Cross-origin form submissions are not allowed." }, { status: 403, headers: { "Cache-Control": "private, no-store" } });
+  }
+  return null;
+}

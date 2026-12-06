@@ -1,11 +1,13 @@
 import { z } from "zod";
-import { requirePortalAccount, customerApiError } from "@/lib/customer-portal";
+import { requirePortalAccount, customerApiError, rejectCrossOriginForm } from "@/lib/customer-portal";
 import { prisma } from "@/lib/prisma";
 
 const bodySchema = z.object({ preferredLanguage: z.enum(["en", "fr"]) });
 
 export async function POST(request: Request) {
   try {
+    const originError = rejectCrossOriginForm(request);
+    if (originError) return originError;
     const { account } = await requirePortalAccount();
     const form = await request.formData();
     const parsed = bodySchema.safeParse({ preferredLanguage: form.get("preferredLanguage") });

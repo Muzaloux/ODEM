@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
@@ -79,7 +80,7 @@ export default async function CompanyProfilePage({
           {fr
             ? "Pour corriger les informations de votre entreprise, contactez l’équipe ODEM."
             : "To update your company information, contact the ODEM team."}{" "}
-          <a href="mailto:info@odem.cm">info@odem.cm</a>
+          <Link href={`/${locale}/contact`}>{fr ? "Contacter ODEM →" : "Contact ODEM →"}</Link>
         </p>
       </div>
     </div>
