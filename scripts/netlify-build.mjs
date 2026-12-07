@@ -17,7 +17,6 @@ const origin = [process.env.DEPLOY_PRIME_URL, process.env.URL]
   })
   .find((url) => url?.protocol === "https:")?.origin ?? "https://odem-business-suite.netlify.app";
 process.env.APP_URL = origin;
-process.env.AUTH_URL = origin;
 
 const result = spawnSync("npm", ["run", "build"], { stdio: "inherit", env: process.env });
 process.exit(result.status ?? 1);

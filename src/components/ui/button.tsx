@@ -8,7 +8,7 @@ const buttonVariants = cva("inline-flex items-center justify-center gap-2 whites
     variant: {
       default: "bg-[#123B35] text-white hover:bg-[#0D2F2A] focus-visible:outline-[#123B35]",
       secondary: "bg-[#C6A66B] text-[#111827] hover:bg-[#b8985e] focus-visible:outline-[#18394D]",
-      outline: "border border-slate-300 bg-white text-slate-900 hover:bg-slate-50 focus-visible:outline-[#123B35]",
+      outline: "border border-slate-300 bg-[var(--brand-paper)] text-slate-900 hover:bg-[var(--brand-tint)] focus-visible:outline-[#123B35]",
       ghost: "text-slate-800 hover:bg-slate-100 focus-visible:outline-[#123B35]",
       destructive: "bg-red-700 text-white hover:bg-red-800 focus-visible:outline-red-700",
     },

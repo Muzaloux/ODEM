@@ -7,13 +7,23 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: { "/api/portal/media/[filename]": ["./private/catalogue/**/*"] },
   async headers() {
     const development = process.env.NODE_ENV !== "production";
+    const supabaseOrigin = (() => {
+      const configuredUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE_URL;
+      if (!configuredUrl) return "";
+      try {
+        const url = new URL(configuredUrl);
+        return url.protocol === "https:" || (development && url.protocol === "http:") ? url.origin : "";
+      } catch {
+        return "";
+      }
+    })();
     const csp = [
       "default-src 'self'",
       `script-src 'self' 'unsafe-inline'${development ? " 'unsafe-eval'" : ""}`,
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob:",
       "font-src 'self' data:",
-      `connect-src 'self'${development ? " ws: wss:" : ""}`,
+      `connect-src 'self'${supabaseOrigin ? ` ${supabaseOrigin}` : ""}${development ? " ws: wss:" : ""}`,
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",

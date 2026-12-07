@@ -81,7 +81,8 @@ model User {
   email                    String                    @unique
   telephone                String?
   jobTitle                 String?
-  passwordHash             String
+  passwordHash             String?
+  supabaseUserId           String?                   @unique
   active                   Boolean                   @default(true)
   mustChangePassword       Boolean                   @default(false)
   sessionVersion           Int                       @default(0)

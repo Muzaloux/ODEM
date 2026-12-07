@@ -18,7 +18,10 @@ backups/
 .DS_Store
 
 # Product media served only through authenticated application routes.
-/private/
+/private/*
+!/private/catalogue/
+private/catalogue/*
+!/private/catalogue/*.jpeg
 
 # Local source/reference image kit; deployable website images live in public/media.
 /src/ODEM-product-image-kit/

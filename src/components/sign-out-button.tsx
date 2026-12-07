@@ -1,7 +1,7 @@
 "use client";
 
-import { signOut } from "next-auth/react";
+import { signOutOfOdem } from "@/lib/supabase/auth-client";
 
 export function SignOutButton({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) {
-  return <button type="button" className={className} onClick={() => signOut({ callbackUrl: href })}>{children}</button>;
+  return <button type="button" className={className} onClick={() => void signOutOfOdem(href)}>{children}</button>;
 }

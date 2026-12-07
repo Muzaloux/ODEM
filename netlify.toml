@@ -3,7 +3,6 @@
 
 [functions]
   directory = "netlify/functions"
-  included_files = ["node_modules/argon2/prebuilds/linux-x64/argon2.glibc.node"]
 
 [functions."follow-up-reminders"]
   schedule = "0 * * * *"

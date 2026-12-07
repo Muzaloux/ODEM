@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { hash } from "argon2";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 const schema = z.object({
   registeredName: z.string().trim().min(2).max(180),
@@ -53,9 +53,12 @@ export async function POST(request: Request) {
   if (!allowed) return genericResponse();
 
   try {
-    const passwordHash = await hash(data.password);
-    const created = await prisma.$transaction(async (tx) => {
-      const user = await tx.user.create({ data: { firstName: data.firstName, lastName: data.lastName, email, telephone: data.telephone, jobTitle: data.jobTitle || null, passwordHash, portalAccount: { create: {
+    const supabaseAdmin = createAdminClient();
+    const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({ email, password: data.password, email_confirm: true, user_metadata: { first_name: data.firstName, last_name: data.lastName } });
+    if (authError) return genericResponse();
+    try {
+      const created = await prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({ data: { firstName: data.firstName, lastName: data.lastName, email, telephone: data.telephone, jobTitle: data.jobTitle || null, passwordHash: null, supabaseUserId: authData.user.id, portalAccount: { create: {
         preferredLanguage: data.preferredLanguage,
         registration: { create: { registeredName: data.registeredName, businessType: data.businessType, whatsapp: data.whatsapp || null, country: data.country, city: data.city, streetAddress: data.streetAddress, niu: data.niu || null, registrationNumber: data.registrationNumber || null, expectedRequirements: data.expectedRequirements || null, acceptedPrivacyAt: new Date(), acceptedTermsAt: new Date() } },
       } } }, include: { portalAccount: true } });
@@ -64,8 +67,12 @@ export async function POST(request: Request) {
       const admins = await tx.user.findMany({ where: { active: true, roles: { some: { role: { name: "Super Administrator" } } } }, select: { id: true } });
       if (admins.length && portalAccountId) await tx.notification.createMany({ data: admins.map((admin) => ({ userId: admin.id, category: "customer_registration", titleEn: "Customer account awaiting review", titleFr: "Compte client en attente d’examen", bodyEn: `A new business account application from ${data.registeredName} is awaiting review.`, bodyFr: `Une nouvelle demande de compte professionnel de ${data.registeredName} attend un examen.`, href: "/en/admin/customers/approvals", entityType: "CustomerPortalAccount", entityId: portalAccountId, dedupeKey: `customer-registration:${portalAccountId}:${admin.id}` })) });
       return user;
-    }, { isolationLevel: "Serializable" });
-    void created;
+      }, { isolationLevel: "Serializable" });
+      void created;
+    } catch (error) {
+      await supabaseAdmin.auth.admin.deleteUser(authData.user.id);
+      throw error;
+    }
     return genericResponse();
   } catch {
     // Email uniqueness and rate limiting intentionally share the same public response.
