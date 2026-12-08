@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Bell, Menu, Search, X } from "lucide-react";
 import { AdminSearch } from "@/components/admin-search";
 import { SignOutButton } from "@/components/sign-out-button";
-import { activeDestination, adminIcons, type AdminGroup } from "@/lib/admin-navigation";
+import { activeDestination, adminIcons, defaultShortcuts, type AdminGroup } from "@/lib/admin-navigation";
 import logo from "@/odemlogo.png";
 
 type Props = {
@@ -29,6 +29,10 @@ export function AdminMobileNav({ locale, name, groups, roleNames, unread }: Prop
   const entries = groups.flatMap(({ items }) => items);
   const active = activeDestination(entries, pathname, new URLSearchParams(search));
   const home = entries.find(({ id }) => id === "overview");
+  const shortcuts = defaultShortcuts(roleNames, entries).flatMap((id) => {
+    const item = entries.find((entry) => entry.id === id);
+    return item ? [item] : [];
+  });
   const bell = entries.find(({ id }) => id === "notifications");
   const nested = active && pathname !== active.href.split("?")[0] && active.id !== "customerApprovals";
   const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
@@ -68,6 +72,19 @@ export function AdminMobileNav({ locale, name, groups, roleNames, unread }: Prop
       {bell && <Link className="admin-mobile-icon" href={bell.href} aria-label={unread ? label("Unread notifications", "Notifications non lues") : bell.label}><Bell aria-hidden="true" />{unread && <span className="admin-unread-dot" />}</Link>}
       <button className="admin-mobile-icon admin-mobile-avatar" onClick={() => open("menu")} aria-label={label("Account", "Compte")} aria-haspopup="dialog">{initials}</button>
     </header>
+    <nav className="admin-bottom-nav" aria-label={label("Primary navigation", "Navigation principale")}>
+      {[...(home ? [home] : []), ...shortcuts].map((item) => {
+        const Icon = adminIcons[item.id];
+        return <Link className="admin-bottom-link" href={item.href} key={item.id} aria-current={active?.id === item.id ? "page" : undefined}>
+          <span className="admin-bottom-icon"><Icon size={21} aria-hidden="true" /></span>
+          <span>{item.shortLabel}</span>
+        </Link>;
+      })}
+      <button className="admin-bottom-link" onClick={() => open("menu")} aria-haspopup="dialog" aria-label={label("More sections", "Autres sections")}>
+        <span className="admin-bottom-icon"><Menu size={21} aria-hidden="true" /></span>
+        <span>{label("More", "Plus")}</span>
+      </button>
+    </nav>
     <dialog className="admin-mobile-drawer" ref={dialog} aria-labelledby="admin-drawer-title" onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
       <div className="admin-drawer-inner">
         <header className="admin-drawer-heading">
