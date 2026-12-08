@@ -14,10 +14,10 @@ export function specimen(type: string, language: DocumentLanguage, settings: Doc
   const noPrices = ["delivery", "letter"].includes(type);
   return {
     title: titles[type] ?? titles.invoice,
-    reference: "SPECIMEN-001",
-    identity: { name: "ETS ODEM", details: [t("Demonstration data", "Données de démonstration")], legal: [], footer: [] },
-    metadata: [t("Issue date", "Date d’émission") + " · 08/12/2026"],
-    parties: [{ title: t("Recipient", "Destinataire"), text: "Société Démonstration SARL\nDouala, Cameroun" }],
+    reference: "ODEM-XXXXXX",
+    identity: { name: "ETS ODEM", details: [], legal: [], footer: [] },
+    metadata: [t("Issue date", "Date d’émission") + " · __________________"],
+    parties: [{ title: t("Recipient", "Destinataire"), text: t("Customer name\nCustomer address", "Nom du client\nAdresse du client") }],
     table: type === "letter" ? undefined : {
       columns: [
         { title: "N°", width: 8 }, { title: t("Reference", "Référence"), width: 14 },
@@ -27,12 +27,11 @@ export function specimen(type: string, language: DocumentLanguage, settings: Doc
         ...(!noPrices ? [{ title: t("Amount", "Montant"), width: 20, right: true }] : []),
       ],
       rows: Array.from({ length }, (_, i) => [String(i + 1), `EX-${i + 1}`,
-        t("Bottled beverage · Demonstration distribution package", "Boisson conditionnée · Colis de distribution de démonstration"),
-        "Carton", "10", ...(!noPrices ? ["32 500 XAF"] : [])]),
+        t("Product description", "Désignation du produit"),
+        "—", "—", ...(!noPrices ? ["— XAF"] : [])]),
     },
-    totals: noPrices ? [] : [{ title: "Total", value: (32500 * length).toLocaleString(fr ? "fr-FR" : "en-GB") + " XAF", major: true }],
-    sections: type === "letter" ? [{ title: t("Subject", "Objet"), text: t("Example commercial correspondence.", "Exemple de correspondance commerciale.") }] : [],
+    totals: noPrices ? [] : [{ title: "Total", value: "— XAF", major: true }],
+    sections: type === "letter" ? [{ title: t("Subject", "Objet"), text: "____________________________" }] : [],
     signature: settings.includeSignature || type === "delivery" || type === "letter" ? t("Authorized signature", "Signature autorisée") : undefined,
-    mark: t("SPECIMEN · NOT VALID FOR PAYMENT", "SPÉCIMEN · NON VALABLE POUR PAIEMENT"),
   };
 }

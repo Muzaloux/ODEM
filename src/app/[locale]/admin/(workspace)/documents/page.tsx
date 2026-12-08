@@ -78,10 +78,10 @@ export default async function DocumentsPage({
       <div className="admin-panel-heading"><div>
         <p className="eyebrow">{fr ? "MODÈLES PDF" : "PDF TEMPLATES"}</p>
         <h2>{fr ? "Télécharger un modèle" : "Download a template"}</h2>
-        <p className="muted">{fr ? "Spécimens ODEM avec la présentation actuelle. Ils sont marqués comme exemples." : "ODEM specimens using the current branding. Each is marked as a sample."}</p>
+        <p className="muted">{fr ? "Modèles de documents ODEM prêts à télécharger et à personnaliser." : "ODEM-branded document templates ready to download and customize."}</p>
       </div></div>
-      <div className="document-template-grid">{templates.map((item) => <a className="document-template-card" href={`/${locale}/api/admin/document-templates/${item.key}?lang=${locale}`} key={item.key}>
-        <span aria-hidden="true">PDF</span><strong>{fr ? item.labelFr : item.labelEn}</strong><small>{fr ? "Télécharger le modèle" : "Download sample template"}</small>
+      <div className="document-template-grid">{templates.map((item) => <a className="document-template-card" href={`/api/admin/document-templates/${item.key}?lang=${locale}`} key={item.key}>
+        <span aria-hidden="true">PDF</span><strong>{fr ? item.labelFr : item.labelEn}</strong><small>{fr ? "Télécharger le modèle" : "Download template"}</small>
       </a>)}</div>
     </section>
 
@@ -102,7 +102,7 @@ export default async function DocumentsPage({
       <div className="table-wrap"><table>
         <thead><tr><th>{fr ? "Référence" : "Reference"}</th><th>{fr ? "Type" : "Type"}</th><th>{fr ? "Client" : "Customer"}</th><th>{fr ? "Date d’émission" : "Issue date"}</th><th>{fr ? "Statut" : "Status"}</th><th>{fr ? "Total" : "Total"}</th><th>{fr ? "Fichier" : "File"}</th></tr></thead>
         <tbody>{items.slice(0, 25).map((item) => {
-          const pdf = `/${locale}/api/admin/commercial-documents/${item.id}/pdf?lang=${locale}`;
+          const pdf = `/api/admin/commercial-documents/${item.id}/pdf?lang=${locale}`;
           return <tr key={item.id}>
             <td><strong>{item.reference}</strong></td><td>{label(item.type)}</td><td>{item.customer?.registeredName ?? "—"}</td>
             <td>{(item.issuedAt ?? item.createdAt).toLocaleDateString(fr ? "fr-CM" : "en-GB", { timeZone: "Africa/Douala" })}</td>
