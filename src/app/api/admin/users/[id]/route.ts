@@ -41,3 +41,49 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     return NextResponse.json({ error: denied ? "Forbidden" : lastAdmin ? "Cannot deactivate or remove the last active Super Administrator" : "Request failed" }, { status: denied ? 403 : lastAdmin ? 409 : 500 });
   }
 }
+
+export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const session = await auth();
+    if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    await requirePermission(session.user.id, "roles.manage");
+
+    const { id } = await params;
+    if (id === session.user.id) return NextResponse.json({ error: "You cannot delete your own account." }, { status: 409 });
+    const target = await prisma.user.findUnique({ where: { id }, include: { roles: { include: { role: true } } } });
+    if (!target) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    const isSuperAdmin = target.roles.some(({ role }) => role.name === "Super Administrator");
+    if (isSuperAdmin && target.active) {
+      const activeAdmins = await prisma.user.count({ where: { active: true, roles: { some: { role: { name: "Super Administrator" } } } } });
+      if (activeAdmins <= 1) return NextResponse.json({ error: "Cannot delete the last active Super Administrator." }, { status: 409 });
+    }
+
+    let authIdentityRemoved = true;
+    if (target.supabaseUserId) {
+      try {
+        const { error } = await createAdminClient().auth.admin.deleteUser(target.supabaseUserId);
+        authIdentityRemoved = !error || error.status === 404 || error.message.toLowerCase().includes("user not found");
+      } catch {
+        authIdentityRemoved = false;
+      }
+    }
+
+    try {
+      await prisma.$transaction(async (tx) => {
+        await tx.auditLog.create({ data: { userId: session.user.id, action: "user.deleted", entity: "User", entityId: id, metadata: { email: target.email, authIdentityRemoved } } });
+        await tx.user.delete({ where: { id } });
+      });
+      return NextResponse.json({ id, deleted: true, authIdentityRemoved });
+    } catch {
+      // Keep the account locked and hide its ODEM link if business history prevents a hard delete.
+      await prisma.$transaction(async (tx) => {
+        await tx.user.update({ where: { id }, data: { active: false, supabaseUserId: null, sessionVersion: { increment: 1 } } });
+        await tx.auditLog.create({ data: { userId: session.user.id, action: "user.access_deleted", entity: "User", entityId: id, metadata: { email: target.email, authIdentityRemoved } } });
+      });
+      return NextResponse.json({ id, deleted: true, authIdentityRemoved, retainedForHistory: true });
+    }
+  } catch (error) {
+    const denied = error instanceof Error && error.message === "FORBIDDEN";
+    return NextResponse.json({ error: denied ? "Forbidden" : "Request failed" }, { status: denied ? 403 : 500 });
+  }
+}

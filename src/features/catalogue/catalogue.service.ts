@@ -65,6 +65,8 @@ export async function createProduct(userId: string, input: ProductInput) {
 export async function updateProduct(userId: string, id: string, input: z.infer<typeof productUpdateSchema>) {
   const current = await prisma.product.findUnique({ where: { id }, include: { variants: { where: { active: true }, select: { id: true } } } });
   if (!current) throw new InventoryError("PRODUCT_NOT_FOUND", "Product not found.", 404);
+  if (input.categoryId) { const category = await prisma.productCategory.findUnique({ where: { id: input.categoryId }, select: { active: true } }); if (!category?.active) throw new InventoryError("CATEGORY_UNAVAILABLE", "Select an active product category."); }
+  if (input.brandId) { const brand = await prisma.brand.findUnique({ where: { id: input.brandId }, select: { active: true } }); if (!brand?.active) throw new InventoryError("BRAND_UNAVAILABLE", "Select an active brand."); }
   if (input.status === "ACTIVE" && current.variants.length === 0) throw new InventoryError("SELLABLE_VARIANT_REQUIRED", "Add a sellable variant before activating this product.");
   const shouldPublish = input.publication === "PUBLISHED";
   if (shouldPublish && ((input.status ?? current.status) !== "ACTIVE" || current.variants.length === 0 || !(input.publiclyVisible ?? current.publiclyVisible))) throw new InventoryError("PUBLICATION_REQUIREMENTS", "A product must be active, have a sellable variant and be publicly visible before publication.");

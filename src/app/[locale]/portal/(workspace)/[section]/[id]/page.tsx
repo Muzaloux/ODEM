@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { officialDocument, object } from "@/features/documents/commercial";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 
@@ -31,6 +32,7 @@ export default async function PortalDocumentDetail({
     select: {
       id: true,
       reference: true,
+      type: true,
       status: true,
       currency: true,
       snapshot: true,
@@ -88,9 +90,11 @@ export default async function PortalDocumentDetail({
             ? "Devis"
             : "Quotation";
   const customerName = String(
-    snapshot.customerName ?? snapshot.tradingName ?? "ODEM customer",
+    object(snapshot.customer).registeredName ?? snapshot.customerName ?? snapshot.tradingName ?? "ODEM customer",
   );
   const dueDate = doc.dueAt ?? doc.validUntil;
+  const delivery = doc.type === "DELIVERY_NOTE";
+  const pdf = `/api/portal/documents/${doc.id}/pdf?lang=${locale}`;
 
   return (
     <div className="container portal-page">
@@ -113,6 +117,10 @@ export default async function PortalDocumentDetail({
           {doc.status.replaceAll("_", " ")}
         </span>
       </div>
+      {officialDocument(doc) && <div className="employee-actions">
+        <a className="button" href={pdf} target="_blank" rel="noreferrer">{fr ? "Voir le PDF" : "View PDF"}</a>
+        <a className="button" href={pdf + "&download=1"}>{fr ? "Télécharger le PDF" : "Download PDF"}</a>
+      </div>}
       <section className="portal-document-card">
         <dl className="portal-document-meta">
           <div>
@@ -134,8 +142,7 @@ export default async function PortalDocumentDetail({
               <tr>
                 <th>{fr ? "Article" : "Item"}</th>
                 <th>{fr ? "Quantité" : "Quantity"}</th>
-                <th>{fr ? "Prix unitaire" : "Unit price"}</th>
-                <th>{fr ? "Total" : "Total"}</th>
+                {!delivery && <><th>{fr ? "Prix unitaire" : "Unit price"}</th><th>Total</th></>}
               </tr>
             </thead>
             <tbody>
@@ -149,15 +156,14 @@ export default async function PortalDocumentDetail({
                         (fr ? "Article" : "Item"),
                     )}
                   </td>
-                  <td>{String(line.quantity ?? "—")}</td>
-                  <td>{fmt(line.unitPrice)}</td>
-                  <td>{fmt(line.lineTotal ?? line.total)}</td>
+                  <td>{String((delivery ? line.deliveredQuantity ?? line.baseQuantity : line.quantity) ?? "—")}</td>
+                  {!delivery && <><td>{fmt(line.unitPrice)}</td><td>{fmt(line.lineSubtotal ?? line.lineTotal ?? line.total)}</td></>}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <div className="portal-document-totals">
+        {!delivery && <div className="portal-document-totals">
           <p>
             <span>{fr ? "Sous-total" : "Subtotal"}</span>
             <strong>{fmt(doc.subtotal)}</strong>
@@ -175,6 +181,7 @@ export default async function PortalDocumentDetail({
             <strong>{fmt(doc.total)}</strong>
           </p>
         </div>
+        }
         {doc.notes ? <p className="portal-document-note">{doc.notes}</p> : null}
       </section>
       <p className="portal-document-help">

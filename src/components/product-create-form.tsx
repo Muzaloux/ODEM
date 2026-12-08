@@ -1,22 +1,93 @@
 "use client";
-import { useState } from "react";
 
-type Option = { id: string; nameEn: string; code?: string };
-export function ProductCreateForm({ categories, units }: { categories: Option[]; units: Option[] }) {
-  const [message, setMessage] = useState(""); const [busy, setBusy] = useState(false);
+import { ProductBarcodeInput, ProductImageInput } from "@/components/product-mobile-inputs";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+
+type Option = { id: string; nameEn: string; nameFr?: string; code?: string };
+
+export function ProductCreateForm({ categories, units, locale }: { categories: Option[]; units: Option[]; locale: string }) {
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const router = useRouter();
+  const fr = locale === "fr";
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault(); const form = event.currentTarget; setBusy(true); setMessage("");
-    const data = Object.fromEntries(new FormData(form));
-    const response = await fetch("/api/admin/products", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nameEn:data.nameEn, nameFr:data.nameFr, categoryId:data.categoryId, status:"DRAFT", variants:[{ nameEn:data.variantNameEn, sku:data.sku, barcode:data.barcode, baseUnitCode:data.baseUnitCode, minimumStock:data.minimumStock || "0", trackBatch:data.trackBatch === "on", trackExpiry:data.trackExpiry === "on", isDefault:true }] }) });
-    const result = await response.json(); setBusy(false);
-    if (response.ok) { form.reset(); setMessage("Draft product created."); window.location.reload(); }
-    else setMessage(result.error || "Could not create product.");
+    event.preventDefault();
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const files = formData.getAll("images").filter((entry): entry is File => entry instanceof File && entry.size > 0);
+    setBusy(true);
+    setMessage("");
+    const response = await fetch("/api/admin/products", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        nameEn: formData.get("nameEn"),
+        nameFr: formData.get("nameFr"),
+        descriptionEn: formData.get("descriptionEn"),
+        descriptionFr: formData.get("descriptionFr"),
+        internalNotes: formData.get("internalNotes"),
+        categoryId: formData.get("categoryId"),
+        status: "DRAFT",
+        variants: [{
+          nameEn: formData.get("variantNameEn"),
+          sku: formData.get("sku"),
+          barcode: formData.get("barcode"),
+          baseUnitCode: formData.get("baseUnitCode"),
+          minimumStock: formData.get("minimumStock") || "0",
+          trackBatch: formData.get("trackBatch") === "on",
+          trackExpiry: formData.get("trackExpiry") === "on",
+          isDefault: true,
+        }],
+      }),
+    });
+    const product = await response.json();
+    if (!response.ok) {
+      setBusy(false);
+      setMessage(product.error || (fr ? "Impossible de créer le produit." : "Could not create product."));
+      return;
+    }
+
+    if (files.length) {
+      const uploadData = new FormData();
+      files.forEach((file) => uploadData.append("files", file));
+      const upload = await fetch("/api/admin/products/" + product.id + "/images", { method: "POST", body: uploadData });
+      const result = await upload.json();
+      if (!upload.ok) {
+        form.reset();
+        setBusy(false);
+        setMessage((fr ? "Brouillon créé, mais le chargement des images a échoué : " : "Draft created, but image upload failed: ") + (result.error || "Unknown error"));
+        router.refresh();
+        return;
+      }
+    }
+    form.reset();
+    setBusy(false);
+    setMessage(fr ? "Brouillon de produit créé." : "Draft product created.");
+    router.refresh();
   }
-  return <form className="panel" onSubmit={submit}><h2>Create draft product</h2><div className="grid">
-    <label>Product name (English)<input name="nameEn" required maxLength={160}/></label><label>Product name (French)<input name="nameFr" maxLength={160}/></label>
-    <label>Category<select name="categoryId" required defaultValue=""><option value="" disabled>Select category</option>{categories.map(x=><option key={x.id} value={x.id}>{x.nameEn}</option>)}</select></label>
-    <label>Base unit<select name="baseUnitCode" required defaultValue=""><option value="" disabled>Select unit</option>{units.map(x=><option key={x.id} value={x.code}>{x.nameEn}</option>)}</select></label>
-    <label>Variant name<input name="variantNameEn" maxLength={100}/></label>
-    <label>SKU<input name="sku" maxLength={80}/></label><label>Barcode<input name="barcode" maxLength={80}/></label><label>Minimum stock<input name="minimumStock" inputMode="decimal" defaultValue="0"/></label>
-    <label><input type="checkbox" name="trackBatch"/> Track batches</label><label><input type="checkbox" name="trackExpiry"/> Track expiry</label></div><p><button disabled={busy}>{busy?"Saving…":"Save draft"}</button> <span role="status">{message}</span></p></form>;
+
+  return <form className="panel product-create-form" onSubmit={submit}>
+    <h2>{fr ? "Créer un brouillon de produit" : "Create draft product"}</h2>
+    <div className="grid">
+      <label>{fr ? "Nom du produit (anglais)" : "Product name (English)"}<input name="nameEn" required maxLength={160} /></label>
+      <label>{fr ? "Nom du produit (français)" : "Product name (French)"}<input name="nameFr" maxLength={160} /></label>
+      <label>{fr ? "Catégorie" : "Category"}<select name="categoryId" required defaultValue=""><option value="" disabled>{fr ? "Choisir une catégorie" : "Select category"}</option>{categories.map((item) => <option key={item.id} value={item.id}>{fr ? (item.nameFr ?? item.nameEn) : item.nameEn}</option>)}</select></label>
+      <label>{fr ? "Unité de base" : "Base unit"}<select name="baseUnitCode" required defaultValue=""><option value="" disabled>{fr ? "Choisir une unité" : "Select unit"}</option>{units.map((item) => <option key={item.id} value={item.code}>{fr ? (item.nameFr ?? item.nameEn) : item.nameEn}</option>)}</select></label>
+      <label>{fr ? "Nom de la variante" : "Variant name"}<input name="variantNameEn" maxLength={100} /></label>
+      <label>SKU<input name="sku" maxLength={80} /></label>
+      <ProductBarcodeInput locale={locale} maxLength={80} />
+      <label>{fr ? "Stock minimum" : "Minimum stock"}<input name="minimumStock" inputMode="decimal" defaultValue="0" /></label>
+      <label>{fr ? "Description (anglais)" : "Description (English)"}<textarea name="descriptionEn" rows={3} maxLength={5000} /></label>
+      <label>{fr ? "Description (français)" : "Description (French)"}<textarea name="descriptionFr" rows={3} maxLength={5000} /></label>
+      <label>{fr ? "Notes internes" : "Internal notes"}<textarea name="internalNotes" rows={3} maxLength={5000} /></label>
+      <label className="product-create-check"><input type="checkbox" name="trackBatch" />{fr ? "Suivre les lots" : "Track batches"}</label>
+      <label className="product-create-check"><input type="checkbox" name="trackExpiry" />{fr ? "Suivre les dates d’expiration" : "Track expiry dates"}</label>
+      <ProductImageInput locale={locale} name="images" />
+    </div>
+    <p className="muted">{fr ? "Jusqu’à 5 images JPEG, PNG ou WebP, 4 Mo au total par envoi." : "Up to 5 JPEG, PNG or WebP images, 4 MB total per upload."}</p>
+    <p><button disabled={busy}>{busy ? (fr ? "Enregistrement…" : "Saving…") : (fr ? "Enregistrer le brouillon" : "Save draft")}</button> <span role="status">{message}</span></p>
+  </form>;
 }

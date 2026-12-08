@@ -1,11 +1,10 @@
 import { Prisma } from "@/generated/prisma/client";
 import { commercialDocumentSchema } from "@/features/sales/validation";
-import { calculateCommercialLine } from "@/features/sales/math";
-import { resolveCustomerPrice } from "@/features/crm/crm.service";
+import { calculateCommercialDraft, commercialWritePermission } from "@/features/sales/draft-calculation";
 import { apiError, jsonBodyError, requireApiPermission } from "@/lib/api-security";
 import { prisma } from "@/lib/prisma";
 
-const access: Record<string, string> = { QUOTATION: "quotations.manage", PROFORMA: "invoices.create", SALES_ORDER: "orders.manage", INVOICE: "invoices.create" };
+const access: Record<string, string> = commercialWritePermission;
 const prefixes = { QUOTATION: "QUO", PROFORMA: "PRO", SALES_ORDER: "SO", INVOICE: "INV" } as const;
 
 export async function GET(request: Request) {
@@ -25,31 +24,12 @@ export async function POST(request: Request) {
   if (!parsed.success) return Response.json({ error: "Invalid commercial document.", issues: parsed.error.flatten() }, { status: 400 });
   try { actor = await requireApiPermission(access[parsed.data.type]); } catch (error) { return apiError(error); }
   try {
-    const input = parsed.data; const currency = input.currency.toUpperCase();
-    const [company, customer] = await Promise.all([
+    const input = parsed.data;
+    const [company, { currency, customer, now, lines, subtotal, taxTotal, total }] = await Promise.all([
       prisma.companyProfile.findFirst({ orderBy: { createdAt: "asc" } }),
-      prisma.customer.findUnique({ where: { id: input.customerId }, include: { addresses: { where: { active: true } } } }),
+      calculateCommercialDraft(input),
     ]);
-    if (!customer) return Response.json({ error: "Customer not found." }, { status: 404 });
-    if (customer.preferredCurrency !== currency) return Response.json({ error: "Document currency must match the customer's preferred currency." }, { status: 409 });
-    const now = new Date(); const lines: Prisma.InputJsonObject[] = []; let subtotal = new Prisma.Decimal(0); let taxTotal = new Prisma.Decimal(0);
-    for (const line of input.lines) {
-      const variant = await prisma.productVariant.findUnique({ where: { id: line.variantId }, include: { product: { include: { category: true, brand: true } }, baseUnit: true, packagings: true } });
-      if (!variant?.active || variant.product.status !== "ACTIVE") return Response.json({ error: "Each line must use an active sellable product." }, { status: 409 });
-      const packaging = line.packagingId ? variant.packagings.find((item) => item.id === line.packagingId && item.active) : null;
-      if (line.packagingId && !packaging) return Response.json({ error: "Packaging does not belong to the selected variant." }, { status: 400 });
-      const quantity = new Prisma.Decimal(line.quantity);
-      if (quantity.lt(variant.minimumSellingQuantity)) return Response.json({ error: "Quantity is below the product's minimum selling quantity." }, { status: 400 });
-      const resolved = await resolveCustomerPrice({ customerId: customer.id, variantId: variant.id, packagingId: packaging?.id, quantity: line.quantity, at: now });
-      if (resolved.currency !== currency) return Response.json({ error: "Price currency does not match the document currency." }, { status: 409 });
-      const unitPrice = new Prisma.Decimal(resolved.amount);
-      const classification = variant.product.taxClassification;
-      const tax = classification ? await prisma.taxConfiguration.findFirst({ where: { classification, active: true, effectiveFrom: { lte: now }, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, orderBy: { effectiveFrom: "desc" } }) : null;
-      const calculated = calculateCommercialLine(quantity, unitPrice, tax?.ratePercent ?? 0); const amount = calculated.subtotal; const lineTax = calculated.tax;
-      subtotal = subtotal.add(amount); taxTotal = taxTotal.add(lineTax);
-      lines.push({ variantId: variant.id, productName: variant.product.nameEn, productNameFr: variant.product.nameFr, variantName: variant.nameEn, variantNameFr: variant.nameFr, sku: variant.sku, packagingId: packaging?.id ?? null, packagingName: packaging?.nameEn ?? variant.baseUnit.nameEn, packagingNameFr: packaging?.nameFr ?? variant.baseUnit.nameFr, conversionFactor: packaging?.unitsPerPackage.toString() ?? "1", baseQuantity: quantity.mul(packaging?.unitsPerPackage ?? 1).toString(), quantity: quantity.toString(), unitPrice: unitPrice.toFixed(2), priceSource: resolved.source, lineSubtotal: amount.toFixed(2), taxClassification: classification, taxRatePercent: tax?.ratePercent.toString() ?? null, taxAmount: lineTax.toFixed(2), description: line.description ?? variant.product.nameEn });
-    }
-    const total = subtotal.add(taxTotal); const year = now.getFullYear();
+    const year = now.getFullYear();
     const document = await prisma.$transaction(async (tx) => {
       const sequence = await tx.documentSequence.upsert({ where: { documentType_issuanceYear: { documentType: input.type, issuanceYear: year } }, create: { documentType: input.type, issuanceYear: year, prefix: prefixes[input.type], nextNumber: 2 }, update: { nextNumber: { increment: 1 } } });
       const reference = `${sequence.prefix}-${year}-${String(sequence.nextNumber - 1).padStart(6, "0")}`;

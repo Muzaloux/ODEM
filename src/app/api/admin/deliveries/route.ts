@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { Prisma } from "@/generated/prisma/client";
 import { applyStockMovement, allocateVariantBatches, runIdempotentOperation } from "@/features/inventory/inventory.service";
 import { apiError, jsonBodyError, requireApiPermission } from "@/lib/api-security";
+import { archiveAtIssue, freezeDocumentIdentity } from "@/features/documents/archive";
 import { prisma } from "@/lib/prisma";
 import { canonicalHash } from "@/features/inventory/math";
 const schema = z.object({ salesOrderId: z.string().min(1), warehouseId: z.string().min(1), lines: z.array(z.object({ lineIndex: z.number().int().min(0), baseQuantity: z.string().regex(/^\d+(?:\.\d{1,4})?$/) })).max(100).optional() });
@@ -38,8 +39,8 @@ export async function POST(request: Request) {
       const year = new Date().getFullYear();
       const sequence = await tx.documentSequence.upsert({ where: { documentType_issuanceYear: { documentType: "DELIVERY_NOTE", issuanceYear: year } }, create: { documentType: "DELIVERY_NOTE", issuanceYear: year, prefix: "DN", nextNumber: 2 }, update: { nextNumber: { increment: 1 } } });
       const reference = `${sequence.prefix}-${year}-${String(sequence.nextNumber - 1).padStart(6, "0")}`;
-      const lines: Prisma.InputJsonObject[] = requests.map((requestLine) => ({ lineIndex: requestLine.lineIndex, ...sourceLines[requestLine.lineIndex]!, baseQuantity: requestLine.baseQuantity }));
-      const delivery = await tx.commercialDocument.create({ data: { reference, type: "DELIVERY_NOTE", status: "DISPATCHED", currency: order.currency, customerId: order.customerId, sourceDocumentId: order.id, snapshot: { schemaVersion: 1, orderReference: order.reference, warehouse: { id: warehouse.id, name: warehouse.name }, dispatchedAt: new Date().toISOString() }, lines, subtotal: 0, taxTotal: 0, total: 0, createdById: actor, issuedAt: new Date() } });
+      const lines: Prisma.InputJsonObject[] = requests.map((requestLine) => ({ lineIndex: requestLine.lineIndex, ...sourceLines[requestLine.lineIndex]!, baseQuantity: requestLine.baseQuantity, deliveredQuantity: new Prisma.Decimal(requestLine.baseQuantity).div(sourceLines[requestLine.lineIndex]!.conversionFactor || "1").toFixed(4).replace(/0+$/, "").replace(/\.$/, "") }));
+      const delivery = await tx.commercialDocument.create({ data: { reference, type: "DELIVERY_NOTE", status: "DISPATCHED", currency: order.currency, customerId: order.customerId, sourceDocumentId: order.id, snapshot: await freezeDocumentIdentity(tx, order.snapshot, { additions: { orderReference: order.reference, warehouse: { name: warehouse.name }, dispatchedAt: new Date().toISOString() } }), lines, subtotal: 0, taxTotal: 0, total: 0, createdById: actor, issuedAt: new Date() } });
       for (const requestLine of requests) {
         const line = sourceLines[requestLine.lineIndex]!; const variant = await tx.productVariant.findUnique({ where: { id: line.variantId }, include: { baseUnit: true } });
         if (!variant?.active) throw new Error("PRODUCT_UNAVAILABLE");
@@ -54,6 +55,8 @@ export async function POST(request: Request) {
       await tx.auditLog.create({ data: { userId: actor, action: "delivery.dispatched", entity: "CommercialDocument", entityId: delivery.id, metadata: { reference, salesOrderId: order.id, warehouseId: warehouse.id, lineCount: requests.length } } });
       return { delivery: { id: delivery.id, reference: delivery.reference, type: delivery.type, status: delivery.status, createdAt: delivery.createdAt.toISOString(), lines }, sourceOrder: order.reference };
     });
-    return Response.json({ ...result.result, replayed: result.replayed }, { status: result.replayed ? 200 : 201 });
+    const dispatched = await prisma.commercialDocument.findUnique({ where: { id: result.result.delivery.id } });
+    const pdfStatus = dispatched ? await archiveAtIssue(dispatched, actor) : "pending";
+    return Response.json({ ...result.result, pdfStatus, replayed: result.replayed }, { status: result.replayed ? 200 : 201 });
   } catch (error) { return apiError(error); }
 }

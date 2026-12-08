@@ -1,5 +1,4 @@
 import { cookies } from "next/headers";
-import { prisma } from "@/lib/prisma";
 import { createClient } from "@/lib/supabase/server";
 import { findAppUserForSupabaseUser } from "@/lib/supabase/app-user";
 

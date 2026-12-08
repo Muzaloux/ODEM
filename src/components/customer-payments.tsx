@@ -1,16 +1,161 @@
 "use client";
+
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState, type FormEvent } from "react";
+
 type Customer = { id: string; reference: string; registeredName: string; preferredCurrency: string };
 type Account = { id: string; name: string; currency: string };
 type Invoice = { id: string; reference: string; customerId: string; currency: string; remaining: string };
 type Payment = { id: string; reference: string; status: string; method: string; amount: string; currency: string; customer: { registeredName: string }; financialAccount: { name: string } };
+
+const methods = [
+  ["CASH", "Cash", "Espèces"], ["BANK_TRANSFER", "Bank transfer", "Virement bancaire"],
+  ["MTN_MOBILE_MONEY", "MTN Mobile Money", "MTN Mobile Money"], ["ORANGE_MONEY", "Orange Money", "Orange Money"],
+  ["CHEQUE", "Cheque", "Chèque"], ["OTHER", "Other", "Autre"],
+];
+
+function cents(value: string) {
+  if (!/^\d+(?:\.\d{1,2})?$/.test(value)) return null;
+  const [whole, fraction = ""] = value.split(".");
+  return BigInt(whole) * BigInt(100) + BigInt(fraction.padEnd(2, "0"));
+}
+
 export function CustomerPayments({ initial, customers, accounts, invoices, locale }: { initial: Payment[]; customers: Customer[]; accounts: Account[]; invoices: Invoice[]; locale: string }) {
-  const fr = locale === "fr"; const router = useRouter(); const [items, setItems] = useState(initial); const [customerId, setCustomerId] = useState(customers[0]?.id ?? ""); const [accountId, setAccountId] = useState(accounts[0]?.id ?? ""); const [amount, setAmount] = useState(""); const [allocations, setAllocations] = useState<Record<string, string>>({}); const [method, setMethod] = useState("CASH"); const [notice, setNotice] = useState(""); const [busy, setBusy] = useState(false);
-  const customer = customers.find((x) => x.id === customerId);
-  const eligibleInvoices = invoices.filter((invoice) => invoice.customerId === customerId && invoice.currency === customer?.preferredCurrency);
-  async function record() { if (!customer || !accountId || !amount) return; const selected = eligibleInvoices.filter((invoice) => allocations[invoice.id]?.trim()).map((invoice) => ({ invoiceId: invoice.id, amount: allocations[invoice.id] })); const toCents = (value: string) => { const [whole, fraction = ""] = value.split("."); return Number(whole) * 100 + Number(fraction.padEnd(2, "0")); }; const validAmounts = selected.every((allocation) => /^\d+(?:\.\d{1,2})?$/.test(allocation.amount) && toCents(allocation.amount) > 0 && toCents(allocation.amount) <= toCents(eligibleInvoices.find((invoice) => invoice.id === allocation.invoiceId)!.remaining)); const allocatedCents = selected.reduce((sum, allocation) => sum + (/^\d+(?:\.\d{1,2})?$/.test(allocation.amount) ? toCents(allocation.amount) : 0), 0); if (!/^\d+(?:\.\d{1,2})?$/.test(amount) || !validAmounts || allocatedCents > toCents(amount)) { setNotice(fr ? "Vérifiez les montants affectés : ils doivent être positifs, inférieurs aux soldes dus et ne pas dépasser le paiement." : "Check allocations: amounts must be positive, within each invoice balance, and no greater than the payment."); return; } setBusy(true); const response = await fetch("/api/admin/customer-payments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ customerId, financialAccountId: accountId, method, amount, currency: customer.preferredCurrency, allocations: selected }) }); const data = await response.json(); setBusy(false); if (!response.ok) { setNotice(data.error || "Could not record payment."); return; } setNotice(`${data.reference} ${fr ? "enregistré en brouillon" : "recorded as draft"}.`); setAllocations({}); setAmount(""); router.refresh(); }
-  async function confirm(id: string) { const r = await fetch(`/api/admin/customer-payments/${id}/confirm`, { method: "POST" }); const data = await r.json(); if (!r.ok) { setNotice(data.error || "Confirmation failed."); return; } setItems(items.map((x) => x.id === id ? { ...x, status: "CONFIRMED" } : x)); setNotice(`${fr ? "Reçu" : "Receipt"} ${data.receipt.reference}`); }
-  async function reverse(id: string) { const reason = window.prompt(fr ? "Motif de l’annulation et du remboursement enregistré :" : "Reason for the recorded refund and reversal:"); if (!reason) return; const r = await fetch(`/api/admin/customer-payments/${id}/reverse`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason }) }); const data = await r.json(); if (!r.ok) { setNotice(data.error || "Reversal failed."); return; } setItems(items.map((x) => x.id === id ? { ...x, status: "REVERSED" } : x)); setNotice(fr ? "Paiement annulé." : "Payment reversed."); }
-  return <><section className="panel document-create"><h2>{fr ? "Enregistrer un paiement reçu" : "Record customer payment"}</h2><div className="form-row"><label>{fr?"Client":"Customer"}<select value={customerId} onChange={(e)=>{setCustomerId(e.target.value);setAllocations({});}}>{customers.map((x)=><option value={x.id} key={x.id}>{x.reference} · {x.registeredName}</option>)}</select></label><label>{fr?"Compte de réception":"Receiving account"}<select value={accountId} onChange={(e)=>setAccountId(e.target.value)}>{accounts.map((x)=><option value={x.id} key={x.id}>{x.name} · {x.currency}</option>)}</select></label><label>{fr?"Mode":"Method"}<select value={method} onChange={(e)=>setMethod(e.target.value)}>{[["CASH","Cash"],["BANK_TRANSFER","Bank transfer"],["MTN_MOBILE_MONEY","MTN Mobile Money"],["ORANGE_MONEY","Orange Money"],["CHEQUE","Cheque"],["OTHER","Other"]].map(([v,l])=><option value={v} key={v}>{l}</option>)}</select></label><label>{fr?"Montant":"Amount"}<input value={amount} onChange={(e)=>setAmount(e.target.value)} inputMode="decimal" /></label></div>{eligibleInvoices.length > 0 && <fieldset><legend>{fr ? "Affecter aux factures (facultatif)" : "Allocate to invoices (optional)"}</legend><p className="muted">{fr ? "Le solde non affecté reste une avance client." : "Any unallocated amount remains a customer advance."}</p>{eligibleInvoices.map((invoice) => <label className="form-row" key={invoice.id}>{invoice.reference} · {fr ? "Solde dû" : "Due"}: {invoice.remaining} {invoice.currency}<input aria-label={`${fr ? "Montant affecté à" : "Amount allocated to"} ${invoice.reference}`} inputMode="decimal" placeholder="0.00" value={allocations[invoice.id] ?? ""} onChange={(event) => setAllocations((current) => ({ ...current, [invoice.id]: event.target.value }))} /></label>)}</fieldset>}{notice&&<p role="status" className="muted">{notice}</p>}<button className="button" onClick={record} disabled={busy||!customers.length||!accounts.length}>{fr?"Enregistrer en brouillon":"Save as draft"}</button><p className="muted">{fr?"Le paiement n’affecte le solde client qu’après confirmation. Les paiements non affectés restent des avances." : "A payment changes the customer balance only after confirmation. Unallocated receipts remain advances."}</p></section><div className="table-wrap"><table><thead><tr><th>{fr?"Référence":"Reference"}</th><th>{fr?"Client":"Customer"}</th><th>{fr?"Compte":"Account"}</th><th>{fr?"Montant":"Amount"}</th><th>{fr?"Statut":"Status"}</th><th>{fr?"Actions":"Actions"}</th></tr></thead><tbody>{items.map((p)=><tr key={p.id}><td>{p.reference}<br/><small>{p.method.replaceAll("_"," ")}</small></td><td>{p.customer.registeredName}</td><td>{p.financialAccount.name}</td><td>{p.amount} {p.currency}</td><td>{p.status}</td><td className="table-actions">{p.status==="DRAFT"&&<button onClick={()=>confirm(p.id)}>{fr?"Confirmer":"Confirm"}</button>}{p.status==="CONFIRMED"&&<button onClick={()=>reverse(p.id)}>{fr?"Annuler / rembourser":"Reverse / refund"}</button>}</td></tr>)}</tbody></table>{items.length===0&&<p className="muted">{fr?"Aucun paiement enregistré." : "No payments recorded."}</p>}</div></>;
+  const router = useRouter();
+  const pending = useRef(false);
+  const [customerId, setCustomerId] = useState("");
+  const [allocations, setAllocations] = useState<Record<string, string>>({});
+  const [notice, setNotice] = useState<{ text: string; error: boolean }>();
+  const [lastReceipt, setLastReceipt] = useState<{ id: string; reference: string }>();
+  const [busy, setBusy] = useState(false);
+  const t = (en: string, fr: string) => locale === "fr" ? fr : en;
+  const customer = customers.find((item) => item.id === customerId);
+  const eligibleInvoices = invoices.filter((item) => item.customerId === customerId && item.currency === customer?.preferredCurrency);
+  const allowedAccounts = accounts.filter((item) => item.currency === customer?.preferredCurrency);
+
+  async function request(path: string, value?: unknown) {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setNotice(undefined);
+    try {
+      const response = await fetch("/api/admin/customer-payments" + path, {
+        method: "POST", ...(value ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(value) } : {}),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? t("Could not save the payment.", "Paiement non enregistré."));
+      return data;
+    } catch (error) {
+      setNotice({ text: error instanceof Error ? error.message : t("Could not save the payment.", "Paiement non enregistré."), error: true });
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function record(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!customer) return;
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const amount = String(data.get("amount")).replace(",", ".");
+    const paymentTotal = cents(amount);
+    let allocated = BigInt(0);
+    const selected = [];
+    for (const invoice of eligibleInvoices) {
+      const value = allocations[invoice.id]?.trim().replace(",", ".");
+      if (!value) continue;
+      const parsed = cents(value);
+      if (parsed === null || parsed <= BigInt(0) || parsed > (cents(invoice.remaining) ?? BigInt(0))) {
+        setNotice({ text: t("Check each allocation against the invoice balance.", "Vérifiez chaque affectation par rapport au solde de la facture."), error: true });
+        return;
+      }
+      allocated += parsed;
+      selected.push({ invoiceId: invoice.id, amount: value });
+    }
+    if (paymentTotal === null || paymentTotal <= BigInt(0) || paymentTotal < allocated) {
+      setNotice({ text: t("The payment must be positive and cover its allocations.", "Le paiement doit être positif et couvrir ses affectations."), error: true });
+      return;
+    }
+    const result = await request("", {
+      customerId, financialAccountId: data.get("account"), method: data.get("method"),
+      externalReference: data.get("reference") || undefined,
+      amount, currency: customer.preferredCurrency, allocations: selected,
+    });
+    if (!result) return;
+    setNotice({ text: `${result.reference} · ${t("Draft saved", "Brouillon enregistré")}`, error: false });
+    form.reset();
+    setCustomerId("");
+    setAllocations({});
+    router.refresh();
+  }
+
+  async function act(payment: Payment, action: "confirm" | "reverse") {
+    let value;
+    if (action === "confirm") {
+      if (!window.confirm(t("Confirm this payment?", "Confirmer ce paiement ?"))) return;
+    } else {
+      const reason = window.prompt(t("Reason for reversal and recorded refund", "Motif de l’annulation et du remboursement enregistré"));
+      if (!reason?.trim()) return;
+      value = { reason };
+    }
+    const result = await request(`/${payment.id}/${action}`, value);
+    if (!result) return;
+    if (result.receipt?.id) setLastReceipt(result.receipt);
+    setNotice({ text: result.receipt?.reference ?? t("Payment reversed.", "Paiement annulé."), error: false });
+    router.refresh();
+  }
+
+  function actions(item: Payment) {
+    if (item.status === "DRAFT") return <button className="admin-secondary-action" disabled={busy} onClick={() => void act(item, "confirm")}>{t("Confirm", "Confirmer")}</button>;
+    if (item.status === "CONFIRMED") return <button className="admin-secondary-action" disabled={busy} onClick={() => void act(item, "reverse")}>{t("Reverse / refund", "Annuler / rembourser")}</button>;
+    return null;
+  }
+
+  return <>
+    {lastReceipt && <Link className="employee-record-action" href={`/${locale}/admin/sales/${lastReceipt.id}`}>{t("Open receipt", "Ouvrir le reçu")} · {lastReceipt.reference}</Link>}
+    {notice && <p className="panel" role={notice.error ? "alert" : "status"}>{notice.text}</p>}
+    <details className="panel document-create" id="record-payment">
+      <summary>{t("Record customer payment", "Enregistrer un paiement reçu")}</summary>
+      <form className="form" onSubmit={record}>
+        <div className="form-row">
+          <label>{t("Customer", "Client")}<select required value={customerId} onChange={(event) => { setCustomerId(event.target.value); setAllocations({}); }}>
+            <option value="">{t("Choose a customer", "Choisir un client")}</option>
+            {customers.map((item) => <option key={item.id} value={item.id}>{item.reference} · {item.registeredName}</option>)}
+          </select></label>
+          <label>{t("Receiving account", "Compte de réception")}<select name="account" required key={customer?.preferredCurrency ?? ""} defaultValue="">
+            <option value="">{t("Choose an account", "Choisir un compte")}</option>
+            {allowedAccounts.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.currency}</option>)}
+          </select></label>
+          <label>{t("Method", "Mode")}<select name="method">{methods.map(([value, en, fr]) => <option key={value} value={value}>{t(en, fr)}</option>)}</select></label>
+          <label>{t("Amount", "Montant")}<input name="amount" required pattern="[0-9]+([.,][0-9]{1,2})?" inputMode="decimal" /></label>
+          <label>{t("Payment reference", "Référence du paiement")}<input name="reference" maxLength={160} /></label>
+        </div>
+        {eligibleInvoices.length > 0 && <fieldset><legend>{t("Allocate to invoices", "Affecter aux factures")}</legend>
+          <p className="muted">{t("Any unallocated amount remains a customer advance.", "Le solde non affecté reste une avance client.")}</p>
+          {eligibleInvoices.map((invoice) => <label className="form-row" key={invoice.id}>
+            {invoice.reference} · {t("Due", "Solde dû")} {invoice.remaining} {invoice.currency}
+            <input aria-label={`${t("Amount allocated to", "Montant affecté à")} ${invoice.reference}`} inputMode="decimal" placeholder="0.00"
+              value={allocations[invoice.id] ?? ""} onChange={(event) => setAllocations((current) => ({ ...current, [invoice.id]: event.target.value }))} />
+          </label>)}
+        </fieldset>}
+        <button type="submit" disabled={busy || !allowedAccounts.length}>{t("Save as draft", "Enregistrer en brouillon")}</button>
+      </form>
+    </details>
+    {!initial.length && <p className="muted">{t("No payments recorded.", "Aucun paiement enregistré.")}</p>}
+    {initial.length > 0 && <>
+      <div className="employee-record-cards">{initial.map((item) => <article className="employee-record-card" key={item.id}>
+        <strong>{item.reference}</strong><p>{item.customer.registeredName}</p>
+        <p>{item.amount} {item.currency} · {item.status}</p><p>{item.financialAccount.name}</p>{actions(item)}
+      </article>)}</div>
+      <div className="table-wrap employee-desktop-table"><table><thead><tr>
+        <th>{t("Reference", "Référence")}</th><th>{t("Customer", "Client")}</th><th>{t("Account", "Compte")}</th>
+        <th>{t("Amount", "Montant")}</th><th>{t("Status", "Statut")}</th><th>Actions</th>
+      </tr></thead><tbody>{initial.map((item) => <tr key={item.id}>
+        <td>{item.reference}<br /><small>{item.method.replaceAll("_", " ")}</small></td><td>{item.customer.registeredName}</td>
+        <td>{item.financialAccount.name}</td><td>{item.amount} {item.currency}</td><td>{item.status}</td><td>{actions(item)}</td>
+      </tr>)}</tbody></table></div>
+    </>}
+  </>;
 }

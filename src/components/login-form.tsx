@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { BrandLockup } from "@/components/brand-lockup";
 import { signInToOdem } from "@/lib/supabase/auth-client";
+import { PasswordVisibilityInput } from "@/components/password-visibility-input";
 
 export function LoginForm({ locale }: { locale: string }) {
   const [error, setError] = useState("");
@@ -25,7 +26,7 @@ export function LoginForm({ locale }: { locale: string }) {
       }
     }}>
       <label htmlFor="email">Email</label><input id="email" name="email" type="email" required autoComplete="username" />
-      <label htmlFor="password">{fr ? "Mot de passe" : "Password"}</label><input id="password" name="password" type="password" required autoComplete="current-password" />
+      <label htmlFor="password">{fr ? "Mot de passe" : "Password"}</label><PasswordVisibilityInput locale={locale} id="password" name="password" required autoComplete="current-password" />
       <p className="password-forgot-link"><Link href={`/${locale}/forgot-password?account=employee`}>{fr ? "Mot de passe oublié ?" : "Forgot password?"}</Link></p>
       <Button type="submit" variant="secondary" className="mt-5" disabled={pending}>{pending ? (fr ? "Connexion…" : "Signing in…") : (fr ? "Se connecter" : "Sign in")}</Button>
       {error && <p role="alert" className="form-error">{error}</p>}

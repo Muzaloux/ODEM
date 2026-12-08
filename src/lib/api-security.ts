@@ -5,6 +5,7 @@ import { InventoryError } from "@/features/inventory/errors";
 export async function requireApiPermission(permission: string) {
   const session = await auth();
   if (!session?.user) throw new InventoryError("UNAUTHORIZED", "Sign in to continue.", 401);
+  if (session.user.accountType !== "employee") throw new InventoryError("FORBIDDEN", "An employee session is required.", 403);
   if (session.user.mustChangePassword) throw new InventoryError("PASSWORD_CHANGE_REQUIRED", "Change your temporary password before continuing.", 403);
   if (!(await hasPermission(session.user.id, permission))) throw new InventoryError("FORBIDDEN", "You do not have permission to perform this action.", 403);
   return session.user.id;

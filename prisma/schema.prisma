@@ -1003,6 +1003,8 @@ model CommercialDocument {
   accountEntries     CustomerAccountEntry[]
   paymentAllocations CustomerPaymentAllocation[]
 
+  artifacts          DocumentArtifact[]
+
   @@index([type, status, createdAt])
   @@index([customerId, type, issuedAt])
   @@index([sourceDocumentId])
@@ -2244,4 +2246,17 @@ model ProductImportError {
   import    ProductImport @relation(fields: [importId], references: [id], onDelete: Cascade)
 
   @@index([importId, rowNumber])
+}
+
+model DocumentArtifact {
+  id              String             @id @default(cuid())
+  documentId      String
+  language        String
+  templateVersion String
+  sha256          String
+  pdf             Bytes
+  generatedAt     DateTime           @default(now())
+  document        CommercialDocument @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@unique([documentId, language])
 }
