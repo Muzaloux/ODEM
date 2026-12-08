@@ -59,7 +59,7 @@ export function DocumentTemplateEditor({ initial, locale }: { initial: DocumentS
       </form>
       <div className="employee-actions">
         <label>{t("Specimen type", "Type de spécimen")}<select value={kind} onChange={event => setKind(event.target.value)}>
-          {Object.entries({ invoice: t("Invoice", "Facture"), proforma: "Pro forma", quote: t("Quotation", "Devis"), delivery: t("Delivery note", "Bon de livraison"), receipt: t("Receipt", "Reçu"), letter: t("Letter", "Courrier") }).map(([key, name]) => <option value={key} key={key}>{name}</option>)}
+          {Object.entries({ invoice: t("Invoice", "Facture"), proforma: "Pro forma", quote: t("Quotation", "Devis"), "sales-order": t("Sales order", "Commande client"), delivery: t("Delivery note", "Bon de livraison"), receipt: t("Receipt", "Reçu"), "credit-note": t("Credit note", "Avoir"), statement: t("Customer statement", "Relevé client"), purchase: t("Purchase order", "Bon de commande"), letter: t("Letter", "Courrier") }).map(([key, name]) => <option value={key} key={key}>{name}</option>)}
         </select></label>
         <button className="button" type="button" disabled={busy} onClick={() => void request("/api/admin/document-templates/preview", { settings, type: kind }, "POST", "ODEM-specimen.pdf")}>{t("Download specimen", "Télécharger le spécimen")}</button>
       </div>

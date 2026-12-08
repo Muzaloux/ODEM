@@ -9,7 +9,7 @@ import { AdminMobileNav } from "@/components/admin-mobile-nav";
 import { AdminSidebar } from "@/components/admin-sidebar";
 import { BrandLockup } from "@/components/brand-lockup";
 import { SignOutButton } from "@/components/sign-out-button";
-import { adminNavigation, defaultShortcuts, validShortcuts } from "@/lib/admin-navigation";
+import { adminNavigation } from "@/lib/admin-navigation";
 import { getPermissions } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { Bell } from "lucide-react";
@@ -25,10 +25,9 @@ export default async function AdminLayout({ children, params }: { children: Reac
 
   const userId = session.user.id;
   const permissionsPromise = getPermissions(userId);
-  const [t, permissions, preference, unread] = await Promise.all([
+  const [t, permissions, unread] = await Promise.all([
     getTranslations("nav"),
     permissionsPromise,
-    prisma.systemSetting.findUnique({ where: { key: `employee.navigation.${userId}` }, select: { value: true } }),
     permissionsPromise.then((allowed) => allowed.has("notifications.view") ?
       prisma.notification.findFirst({ where: { userId, readAt: null }, select: { id: true } }) : null),
   ]);
@@ -51,8 +50,7 @@ export default async function AdminLayout({ children, params }: { children: Reac
         </nav>
       </div>
     </header>
-    <AdminMobileNav locale={locale} name={session.user.name ?? "ODEM"} groups={groups} roleNames={roleNames}
-      defaults={defaultShortcuts(roleNames, entries)} saved={Array.isArray(preference?.value) ? validShortcuts(preference.value, entries) : null} unread={Boolean(unread)} />
+    <AdminMobileNav locale={locale} name={session.user.name ?? "ODEM"} groups={groups} roleNames={roleNames} unread={Boolean(unread)} />
     <div className="shell">
       <AdminSidebar groups={groups} locale={locale} />
       <main className="content" id="employee-main">{children}</main>

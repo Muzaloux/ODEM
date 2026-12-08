@@ -23,6 +23,7 @@
     "orders": "Sales Orders",
     "quotations": "Quotations",
     "invoices": "Invoices",
+    "documents": "Documents",
     "payments": "Payments",
     "expenses": "Expenses",
     "deliveries": "Deliveries",

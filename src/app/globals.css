@@ -719,6 +719,7 @@ button:disabled { cursor:not-allowed; }
 /* Separate employee and customer workspaces. */
 .visually-hidden { position:absolute!important; width:1px!important; height:1px!important; padding:0!important; margin:-1px!important; overflow:hidden!important; clip:rect(0,0,0,0)!important; white-space:nowrap!important; border:0!important; }
 .admin-header { position:sticky; z-index:20; top:0; border-bottom-color:#e7ecea; }
+.admin-workspace { --forest:var(--brand-navy); --brand-green:var(--brand-navy); --brand-green-hover:var(--brand-deep); --brand-tint:#e4eef8; --brand-canvas:#f3f7fc; --brand-line:#dce6f1; }
 .admin-header-inner { max-width:none; padding-inline:26px; }
 .sidebar { width:248px; flex:0 0 248px; color:#eef4f2; background:var(--forest); border-right:0; padding:20px 13px; }
 .sidebar-label { color:#9fbeb5; }
@@ -774,6 +775,15 @@ button:disabled { cursor:not-allowed; }
 .admin-payment-strip strong { margin-left:auto; color:var(--forest); font-size:15px; }
 .admin-payment-strip small { color:#87928d; }
 .admin-payment-strip a { margin-left:10px; color:#365d50; font-size:10px; font-weight:700; }
+.document-template-panel,.document-register-panel { margin-top:18px; }
+.document-template-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr)); gap:10px; }
+.document-template-card { display:grid; align-content:start; gap:6px; min-height:112px; padding:14px; border:1px solid var(--brand-line); border-radius:10px; background:#fff; color:var(--brand-navy); transition:border-color .15s ease,background .15s ease; }
+.document-template-card:hover { border-color:#9ab8d8; background:#f7fbff; }
+.document-template-card > span { width:max-content; padding:3px 6px; border-radius:5px; background:#e4eef8; color:var(--brand-navy); font-size:9px; font-weight:800; letter-spacing:.06em; }
+.document-template-card > strong { font-size:13px; }
+.document-template-card > small { color:var(--brand-muted); font-size:10px; }
+.document-file-actions { white-space:nowrap; }
+.document-file-actions a { margin-right:9px; color:var(--brand-navy); font-size:11px; font-weight:700; }
 .registration-review-list { display:grid; gap:14px; }
 .registration-review-card { padding:21px; }
 .registration-review-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:14px; margin-bottom:15px; }

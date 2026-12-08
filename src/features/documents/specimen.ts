@@ -5,7 +5,8 @@ export function specimen(type: string, language: DocumentLanguage, settings: Doc
   const fr = language === "fr";
   const t = (en: string, french: string) => fr ? french : en;
   const titles: Record<string, string> = {
-    invoice: t("INVOICE", "FACTURE"), quote: t("QUOTATION", "DEVIS"), delivery: t("DELIVERY NOTE", "BON DE LIVRAISON"),
+    invoice: t("INVOICE", "FACTURE"), quote: t("QUOTATION", "DEVIS"), "sales-order": t("SALES ORDER", "COMMANDE CLIENT"),
+    "credit-note": t("CREDIT NOTE", "FACTURE D’AVOIR"), delivery: t("DELIVERY NOTE", "BON DE LIVRAISON"),
     receipt: t("PAYMENT RECEIPT", "REÇU DE PAIEMENT"), proforma: t("PRO FORMA INVOICE", "FACTURE PRO FORMA"),
     purchase: t("PURCHASE ORDER", "BON DE COMMANDE"), statement: t("ACCOUNT STATEMENT", "RELEVÉ DE COMPTE"),
     letter: t("CORPORATE LETTER", "COURRIER"),

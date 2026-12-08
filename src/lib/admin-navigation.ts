@@ -1,4 +1,4 @@
-import { Activity, BarChart3, Bell, Building2, ClipboardCheck, CreditCard, Globe, House, ListChecks, Package, ReceiptText, Settings, ShoppingCart, Tags, Target, Truck, Users, Wallet, Warehouse } from "lucide-react";
+import { Activity, BarChart3, Bell, Building2, ClipboardCheck, CreditCard, FileText, Globe, House, ListChecks, Package, ReceiptText, Settings, ShoppingCart, Tags, Target, Truck, Users, Wallet, Warehouse } from "lucide-react";
 
 const groups = [
   ["Overview", "Aperçu", [
@@ -23,9 +23,10 @@ const groups = [
   ["Procurement", "Achats", [
     ["suppliers", "/suppliers", "suppliers.view", Building2],
   ]],
-  ["Finance", "Finance", [
+  ["Finance and documents", "Finance et documents", [
     ["reports", "/receivables", "reports.view", BarChart3, "Reports", "Rapports"],
     ["finance", "/finance", "finance.accounts.view", Wallet, "Finance", "Finance"],
+    ["documents", "/documents", "invoices.view", FileText, "Documents", "Documents"],
   ]],
   ["Website", "Site web", [
     ["website", "/website", "website.manage", Globe, "Content", "Contenu"],
@@ -49,7 +50,7 @@ export const adminIcons = Object.fromEntries(groups.flatMap(([, , items]) =>
 )) as Record<NavId, typeof House>;
 
 const generalManagerModules = new Set<NavId>([
-  "overview", "notifications", "customerApprovals", "products", "categories", "inventory", "website", "enquiries",
+  "overview", "notifications", "customerApprovals", "customers", "products", "categories", "inventory", "finance", "documents", "website", "enquiries",
 ]);
 
 export function adminNavigation(locale: string, permissions: Set<string>, translate: (key: string) => string, roles: string[] = []): AdminGroup[] {
@@ -61,7 +62,11 @@ export function adminNavigation(locale: string, permissions: Set<string>, transl
       const also = (item as readonly unknown[])[6] as string | undefined;
       const allowed = id === "sales"
         ? ["quotations.manage", "orders.manage", "invoices.view"].some((key) => permissions.has(key))
-        : permissions.has(permission);
+        : id === "documents"
+          ? ["invoices.view", "quotations.manage", "orders.manage", "deliveries.manage", "payments.manage", "reports.view", "purchases.view"].some((key) => permissions.has(key))
+          : id === "finance"
+            ? ["finance.accounts.view", "expenses.view"].some((key) => permissions.has(key))
+            : permissions.has(permission);
       if (!allowed || (also && !permissions.has(also)) || (isGeneralManager && !generalManagerModules.has(id))) return [];
       const shortLabel = locale === "fr" ? fr : en;
       const label = id === "finance" ? shortLabel! : id === "sales" ? (shortLabel ?? "Sales") : translate(id);

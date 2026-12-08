@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowUpRight, BarChart3, Bell, ChevronRight, ClipboardList, CreditCard, Globe, Package, PackageCheck, ShoppingBag, ReceiptText, UserRoundPlus, UserRoundCheck, WalletCards } from "lucide-react";
+import { ArrowUpRight, BarChart3, Bell, ChevronRight, ClipboardList, CreditCard, Globe, Package, PackageCheck, ShoppingBag, UserRoundCheck, WalletCards } from "lucide-react";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { getPermissions } from "@/lib/permissions";
@@ -73,15 +73,6 @@ export default async function Dashboard({ params }: { params: Promise<{ locale: 
     ...(permissions.has("notifications.view") ? [{ label: fr ? "Notifications" : "Notifications", description: fr ? "Voir les mises à jour de votre espace" : "Review workspace updates", href: `/${locale}/admin/notifications`, icon: Bell }] : []),
   ];
 
-  const quickActions = [
-    { permission: "invoices.create", destination: "invoices.view", href: "/sales?type=INVOICE#create-document", Icon: ReceiptText, label: fr ? "Facture" : "Invoice" },
-    { permission: "products.create", destination: "products.view", href: "/products#add-product", Icon: Package, label: fr ? "Produit" : "Product" },
-    { permission: "inventory.receive", destination: "warehouses.view", href: "/inventory#receive-stock", Icon: PackageCheck, label: "Stock" },
-    { permission: "customers.create", destination: "customers.view", href: "/customers#add-customer", Icon: UserRoundPlus, label: fr ? "Client" : "Customer" },
-    { permission: "payments.manage", destination: "payments.manage", href: "/payments", Icon: CreditCard, label: fr ? "Paiement" : "Payment" },
-    { permission: "quotations.manage", destination: "quotations.manage", href: "/sales?type=QUOTATION#create-document", Icon: ClipboardList, label: fr ? "Devis" : "Quote" },
-  ].filter(({ permission, destination }) => permissions.has(permission) && permissions.has(destination))
-    .filter(({ destination }) => !isGeneralManager || ["products.view", "warehouses.view"].includes(destination)).slice(0, 3);
   const visibleKpis = isGeneralManager
     ? kpis.filter((item) => ["approvals", "inventory", "products", "website"].includes(item.id)).slice(0, 4)
     : kpis;
@@ -89,15 +80,10 @@ export default async function Dashboard({ params }: { params: Promise<{ locale: 
   return <>
     <div className="admin-page-intro"><div><p className="muted">{fr ? "ESPACE EMPLOYÉ · ODEM" : "ODEM · EMPLOYEE WORKSPACE"}</p><h1>{fr ? `Bonjour, ${session.user.name?.split(" ")[0] || "bienvenue"}` : `Welcome back, ${session.user.name?.split(" ")[0] || "there"}`}</h1><p>{fr ? "Voici les opérations et les tâches liées à vos accès." : "Here are the operations and tasks available to your role."}</p></div><span className="dashboard-date">{new Intl.DateTimeFormat(fr ? "fr-CM" : "en-CM", { dateStyle: "full", timeZone: "Africa/Douala" }).format(now)}</span></div>
     {visibleKpis.length ? <section className="admin-kpi-grid">{visibleKpis.map((item) => { const Icon = item.icon; return <Link className="admin-kpi-card" href={item.href} key={item.label}><Icon size={21} aria-hidden="true"/><span>{item.label}</span><strong>{item.value}</strong><small>{item.foot}</small></Link>; })}</section> : null}
-    {quickActions.length > 0 && <section className="admin-home-quick">
-      <h2>{fr ? "Actions rapides" : "Quick actions"}</h2>
-      <div>{quickActions.map(({ href, Icon, label }) => <Link key={href} href={`/${locale}/admin${href}`}><span><Icon size={22} aria-hidden="true" /></span>{label}</Link>)}</div>
-    </section>}
     <div className={isGeneralManager ? "admin-dashboard-columns admin-dashboard-columns-compact" : "admin-dashboard-columns"}>
       {!isGeneralManager && canSales ? <section className="panel admin-sales-chart"><div className="admin-panel-heading"><div><p className="eyebrow">{fr ? "ACTIVITÉ COMMERCIALE" : "COMMERCIAL ACTIVITY"}</p><h2>{fr ? "Factures émises" : "Invoices issued"}</h2><p className="muted">{fr ? "Évolution mensuelle · XAF" : "Monthly trend · XAF"}</p></div><Link href={`/${locale}/admin/sales?type=INVOICE`}>{fr ? "Voir les factures →" : "View invoices →"}</Link></div><div className="admin-chart" role="img" aria-label={fr ? "Total mensuel des factures émises en XAF pour les six derniers mois" : "Monthly issued invoice totals in XAF over the last six months"}><div className="admin-chart-gridlines" aria-hidden="true"><span/><span/><span/><span/></div><div className="admin-chart-bars">{months.map((month) => <div className="admin-chart-column" key={month.key} title={`${month.label}: ${xaf(month.amount)}`}><span className={month.key === months.at(-1)?.key ? "admin-chart-bar current" : "admin-chart-bar"} style={{ height: `${Math.max(4, month.amount / maxChartValue * 100)}%` }}/><strong>{month.label}</strong></div>)}</div></div><div className="admin-chart-caption"><span>{fr ? "Total du mois en cours" : "Current month total"}</span><strong>{xaf(sales?._sum.total?.toString() ?? 0)}</strong></div></section> : !isGeneralManager && <section className="panel admin-welcome-card"><div className="admin-welcome-icon"><PackageCheck size={20} aria-hidden="true"/></div><p className="eyebrow">ODEM · {fr ? "VOTRE ESPACE DE TRAVAIL" : "YOUR WORKSPACE"}</p><h2>{fr ? "Vos modules de travail" : "Your work modules"}</h2><p className="muted">{fr ? "Les outils ci-dessous correspondent aux accès configurés pour votre rôle." : "The tools below reflect the access configured for your role."}</p><Link href={shortcuts[0]?.href ?? `/${locale}/admin`}>{fr ? "Ouvrir votre espace" : "Open your workspace"}<ArrowUpRight size={15} aria-hidden="true"/></Link></section>}
       <section className="panel admin-actions-panel"><div className="admin-panel-heading"><div><p className="eyebrow">{fr ? "À TRAITER" : "NEEDS ATTENTION"}</p><h2>{fr ? "Actions en attente" : "Pending actions"}</h2></div></div>{actions.length ? <div className="admin-pending-list">{actions.map((action) => { const Icon = action.icon; return <Link className="admin-pending-row" href={action.href} key={action.href}><Icon size={18} aria-hidden="true"/><span>{action.label}</span><strong>{action.count}</strong><ChevronRight size={17} aria-hidden="true"/></Link>; })}</div> : <div className="admin-no-actions"><span>✓</span><p>{fr ? "Aucune action urgente ne nécessite votre attention." : "There are no urgent actions requiring your attention."}</p></div>}</section>
     </div>
-    {!isGeneralManager && shortcuts.length ? <section className="admin-shortcuts"><div className="admin-panel-heading"><div><p className="eyebrow">{fr ? "ACCÈS RAPIDE" : "QUICK ACCESS"}</p><h2>{fr ? "Vos outils" : "Your tools"}</h2></div></div><div className="admin-shortcut-grid">{shortcuts.map((item) => { const Icon = item.icon; return <Link href={item.href} className="admin-shortcut-card" key={item.href}><span className="admin-shortcut-icon"><Icon size={18} aria-hidden="true"/></span><span><strong>{item.label}</strong><small>{item.description}</small></span><ArrowUpRight size={16} aria-hidden="true"/></Link>; })}</div></section> : null}
     {!isGeneralManager && canPayments ? <section className="admin-payment-strip"><CreditCard size={18} aria-hidden="true"/><span>{fr ? "Paiements confirmés ce mois" : "Confirmed payments this month"}</span><strong>{xaf(payments?._sum.amount?.toString() ?? 0)}</strong><small>XAF</small><Link href={`/${locale}/admin/payments`}>{fr ? "Voir les paiements →" : "View payments →"}</Link></section> : null}
   </>;
 }

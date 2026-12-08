@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const documentSettingsKey = "documents.corporate-template";
 export const layoutVersion = "corporate-a4-v1";
-export const documentPalette = { primary: "#123B35", secondary: "#18394D", gold: "#C6A66B", ink: "#111827", muted: "#64748B", line: "#E2E8E5", paper: "#F5F7F6" };
+export const documentPalette = { primary: "#123661", secondary: "#1A4A7A", gold: "#82AED8", ink: "#142336", muted: "#627184", line: "#DCE6F1", paper: "#FFFFFF" };
 
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 export const documentSettingsInput = z.object({
