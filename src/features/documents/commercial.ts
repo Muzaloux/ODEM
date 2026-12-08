@@ -31,6 +31,31 @@ function address(value: unknown) {
   return join(fields(data, "streetAddress", "neighborhood", "city", "region", "country"), ", ");
 }
 
+export function corporateIdentity(value: unknown, language: DocumentLanguage, footerExtra = "") {
+  const company = object(value);
+  const label = (en: string, french: string) => language === "fr" ? french : en;
+  const registeredName = field(company, "registeredName") || "ETS ODEM";
+  const tradingName = field(company, "tradingName");
+  const phoneAndEmail = join(fields(company, "telephone", "email"));
+  const legal = [
+    field(company, "niu") && "NIU " + field(company, "niu"),
+    field(company, "rccm") && "RCCM " + field(company, "rccm"),
+    field(company, "legalStructure"),
+  ].filter(Boolean);
+  return {
+    name: registeredName,
+    details: [
+      tradingName && tradingName !== registeredName ? label("Trading as: ", "Nom commercial : ") + tradingName : "",
+      field(company, "address"),
+      phoneAndEmail,
+      field(company, "websiteUrl"),
+      field(company, "generalManager") && label("Managing Director: ", "Gérante : ") + field(company, "generalManager"),
+    ].filter(Boolean),
+    legal,
+    footer: [field(company, "address"), phoneAndEmail, field(company, "websiteUrl"), footerExtra].filter(Boolean),
+  };
+}
+
 export function commercialModel(
   doc: Pick<CommercialDocument, "type" | "reference" | "status" | "createdAt" | "issuedAt" | "dueAt" | "validUntil" | "snapshot" | "lines" | "subtotal" | "discountTotal" | "taxTotal" | "total" | "currency" | "notes">,
   language: DocumentLanguage,
@@ -58,10 +83,6 @@ export function commercialModel(
     const fraction = (match[3] ?? "").replace(/0+$/, "");
     return match[1] + number.format(BigInt(match[2])) + (fraction ? label(".", ",") + fraction : "") + " " + doc.currency;
   }
-  const companyLegal = [
-    field(company, "niu") && "NIU " + field(company, "niu"),
-    field(company, "rccm") && "RCCM " + field(company, "rccm"),
-  ].filter(Boolean);
   const client = field(customer, "registeredName") || field(customer, "tradingName") || field(snapshot, "customerName");
   const clientBilling = address(customer.billingAddress) || address(customer.address);
   const clientDelivery = address(customer.deliveryAddress);
@@ -103,12 +124,7 @@ export function commercialModel(
   const model: CorporateDocument = {
     title: documentTitles[doc.type][fr ? 1 : 0].toUpperCase(),
     reference: doc.reference,
-    identity: {
-      name: field(company, "registeredName") || "ETS ODEM",
-      details: [...fields(company, "businessDescription", "address").map(value => value.slice(0, 400)), join(fields(company, "telephone", "email")), field(company, "websiteUrl")].filter(Boolean),
-      legal: companyLegal,
-      footer: [...fields(company, "address", "telephone", "email", "websiteUrl"), settings.footer].filter(Boolean),
-    },
+    identity: corporateIdentity(company, language, settings.footer),
     metadata: [
       referenceDate && label("Issued ", "Émis le ") + date(referenceDate),
       doc.dueAt && label("Due ", "Échéance ") + date(doc.dueAt),

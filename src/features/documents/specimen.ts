@@ -1,7 +1,7 @@
 import type { DocumentLanguage, DocumentSettings } from "./config";
 import type { CorporateDocument } from "./render";
 
-export function specimen(type: string, language: DocumentLanguage, settings: DocumentSettings, length = 3): CorporateDocument {
+export function specimen(type: string, language: DocumentLanguage, settings: DocumentSettings, length = 3, identity?: CorporateDocument["identity"]): CorporateDocument {
   const fr = language === "fr";
   const t = (en: string, french: string) => fr ? french : en;
   const titles: Record<string, string> = {
@@ -15,7 +15,7 @@ export function specimen(type: string, language: DocumentLanguage, settings: Doc
   return {
     title: titles[type] ?? titles.invoice,
     reference: "ODEM-XXXXXX",
-    identity: { name: "ETS ODEM", details: [], legal: [], footer: [] },
+    identity: identity ?? { name: "ETS ODEM", details: [], legal: [], footer: [] },
     metadata: [t("Issue date", "Date d’émission") + " · __________________"],
     parties: [{ title: t("Recipient", "Destinataire"), text: t("Customer name\nCustomer address", "Nom du client\nAdresse du client") }],
     table: type === "letter" ? undefined : {
