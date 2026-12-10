@@ -15,14 +15,7 @@ export default async function ProductEditPage({ params }: { params: Promise<{ lo
   if (!session?.user) redirect("/" + locale + "/admin/login");
   await requirePermission(session.user.id, "products.view");
   const canEdit = await hasPermission(session.user.id, "products.update");
-  const [canManagePricing, canManageCosts, canSeeCosts, canSeePrices, canSeeInventory] = await Promise.all([
-    hasPermission(session.user.id, "pricing.manage"),
-    hasPermission(session.user.id, "pricing.cost.manage"),
-    hasPermission(session.user.id, "pricing.cost.view"),
-    hasPermission(session.user.id, "pricing.view"),
-    hasPermission(session.user.id, "inventory.view"),
-  ]);
-  const canDisplayCosts = canManageCosts || canSeeCosts;
+  const canSeeInventory = await hasPermission(session.user.id, "inventory.view");
   const product = await prisma.product.findUnique({
     where: { id },
     include: {
@@ -34,18 +27,6 @@ export default async function ProductEditPage({ params }: { params: Promise<{ lo
           balances: { where: canSeeInventory ? undefined : { id: { in: [] } }, select: { onHandQuantity: true, reservedQuantity: true } },
           packagings: { include: { unit: { select: { code: true } } } },
           baseUnit: { select: { code: true, nameEn: true, nameFr: true } },
-          prices: {
-            where: {
-              OR: [
-                ...(canSeePrices || canManagePricing ? [{ type: { not: "PURCHASE_COST" as const } }] : []),
-                ...(canDisplayCosts ? [{ type: "PURCHASE_COST" as const }] : []),
-              ],
-              AND: [{ OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }],
-              effectiveFrom: { lte: new Date() },
-            },
-            orderBy: { effectiveFrom: "desc" },
-            select: { id: true, type: true, amount: true, currency: true, minimumQuantity: true, expiresAt: true },
-          },
         },
         orderBy: { createdAt: "asc" },
       },
@@ -56,15 +37,20 @@ export default async function ProductEditPage({ params }: { params: Promise<{ lo
   const name = fr ? product.nameFr || product.nameEn : product.nameEn;
   const image = product.images.find((item) => item.isPrimary) ?? product.images[0];
   const overview = <section className="panel employee-product-detail">
-    {image && <Image src={productImageSrc(image.storageKey)} unoptimized alt="" width={160} height={160} />}
-    <div><p>{[product.brand?.name, fr ? product.category.nameFr : product.category.nameEn, product.publication, product.status].filter(Boolean).join(" · ")}</p>
-      <p>{fr ? product.descriptionFr || product.descriptionEn : product.descriptionEn}</p>
+    {image && <Image src={productImageSrc(image.storageKey)} unoptimized alt={(fr ? image.altTextFr : image.altTextEn) || name} width={160} height={160} />}
+    <div className="employee-product-overview"><p className="muted">{[product.brand?.name, fr ? product.category.nameFr : product.category.nameEn, product.publication, product.status].filter(Boolean).join(" · ")}</p>
+      <h2>{fr ? "Description du produit" : "Product description"}</h2>
+      <p>{(fr ? product.descriptionFr || product.descriptionEn : product.descriptionEn || product.descriptionFr) || (fr ? "Aucune description n’a encore été ajoutée." : "No product description has been added yet.")}</p>
+      <dl className="employee-product-specs">
+        {product.countryOfOrigin && <div><dt>{fr ? "Pays d’origine" : "Country of origin"}</dt><dd>{product.countryOfOrigin}</dd></div>}
+        {product.weightKg && <div><dt>{fr ? "Poids" : "Weight"}</dt><dd>{product.weightKg.toString()} kg</dd></div>}
+        {(product.lengthCm || product.widthCm || product.heightCm) && <div><dt>{fr ? "Dimensions" : "Dimensions"}</dt><dd>{[product.lengthCm, product.widthCm, product.heightCm].map((value) => value?.toString() ?? "—").join(" × ")} cm</dd></div>}
+        {product.taxClassification && <div><dt>{fr ? "Classification fiscale" : "Tax classification"}</dt><dd>{product.taxClassification}</dd></div>}
+      </dl>
       <ul>{product.variants.map((variant) => {
-        const bestPrices = ["RETAIL", "WHOLESALE"].flatMap((type) => variant.prices.find((price) => price.type === type) ?? []);
         const stock = variant.balances.reduce((total, balance) => total.add(balance.onHandQuantity.sub(balance.reservedQuantity)), new Prisma.Decimal(0));
         return <li key={variant.id}>
           {(fr ? variant.nameFr || variant.nameEn : variant.nameEn) || name} · {variant.sku ?? "—"}{variant.barcode ? " · " + variant.barcode : ""}
-          {bestPrices.map((price) => <p key={price.id}>{price.type === "RETAIL" ? (fr ? "Détail" : "Retail") : (fr ? "Gros" : "Wholesale")} · {price.amount.toString()} {price.currency}</p>)}
           {canSeeInventory && <p>{fr ? "Disponible en entrepôt" : "Available at warehouses"} · {stock.toString()}</p>}
         </li>;
       })}</ul>
@@ -100,7 +86,7 @@ export default async function ProductEditPage({ params }: { params: Promise<{ lo
     lengthCm: product.lengthCm?.toString() ?? null,
     widthCm: product.widthCm?.toString() ?? null,
     heightCm: product.heightCm?.toString() ?? null,
-    images: product.images.map(({ id: imageId, storageKey, altTextEn, altTextFr, mimeType, isPrimary }) => ({ id: imageId, storageKey, altTextEn, altTextFr, mimeType, isPrimary })),
+    images: product.images.map(({ id: imageId, storageKey, altTextEn, altTextFr, mimeType, isPrimary, imageType, packagingId, sourceUrl, reuseStatus, sortOrder }) => ({ id: imageId, storageKey, altTextEn, altTextFr, mimeType, isPrimary, imageType, packagingId, sourceUrl, reuseStatus, sortOrder })),
     variants: product.variants.map((variant) => ({
       id: variant.id,
       nameEn: variant.nameEn,
@@ -114,14 +100,7 @@ export default async function ProductEditPage({ params }: { params: Promise<{ lo
       minimumStock: variant.minimumStock.toString(),
       minimumSellingQuantity: variant.minimumSellingQuantity.toString(),
       active: variant.active,
-      prices: variant.prices.map((price) => ({
-        id: price.id,
-        type: price.type,
-        amount: price.amount.toString(),
-        currency: price.currency,
-        minimumQuantity: price.minimumQuantity.toString(),
-        expiresAt: price.expiresAt?.toISOString() ?? null,
-      })),
+      packagings: variant.packagings.map(({ id: packagingId, nameEn, nameFr, unitsPerPackage }) => ({ id: packagingId, nameEn, nameFr, unitsPerPackage: unitsPerPackage.toString() })),
     })),
   };
   return <>
@@ -135,7 +114,7 @@ export default async function ProductEditPage({ params }: { params: Promise<{ lo
       <Link href="#product-packaging">{fr ? "Conditionnement" : "Packaging"}</Link>
       <Link href="#product-images">Images</Link>
     </nav>
-    <ProductEditForm product={formProduct} categories={categories} brands={brands.map((brand) => ({ id: brand.id, nameEn: brand.name, nameFr: brand.name }))} units={units} locale={locale} canPublish={canPublish} canArchive={canArchive} canManagePricing={canManagePricing} canManageCosts={canManageCosts} />
+    <ProductEditForm product={formProduct} categories={categories} brands={brands.map((brand) => ({ id: brand.id, nameEn: brand.name, nameFr: brand.name }))} units={units} locale={locale} canPublish={canPublish} canArchive={canArchive} />
     <section id="product-packaging" className="panel">
       <h2>{fr ? "Conditionnement" : "Packaging"}</h2>
       {product.variants.map((variant) => <section key={variant.id}>

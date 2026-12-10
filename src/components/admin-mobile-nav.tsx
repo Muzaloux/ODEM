@@ -4,7 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Bell, Menu, Search, X } from "lucide-react";
+import { Bell, Menu, Search, X } from "lucide-react";
 import { AdminSearch } from "@/components/admin-search";
 import { SignOutButton } from "@/components/sign-out-button";
 import { activeDestination, adminIcons, defaultShortcuts, type AdminGroup } from "@/lib/admin-navigation";
@@ -29,12 +29,16 @@ export function AdminMobileNav({ locale, name, groups, roleNames, unread }: Prop
   const entries = groups.flatMap(({ items }) => items);
   const active = activeDestination(entries, pathname, new URLSearchParams(search));
   const home = entries.find(({ id }) => id === "overview");
+  const profile = entries.find(({ id }) => id === "profile");
   const shortcuts = defaultShortcuts(roleNames, entries).flatMap((id) => {
     const item = entries.find((entry) => entry.id === id);
     return item ? [item] : [];
   });
+  const salesShortcut = entries.find(({ id }) => id === "sales");
+  const mainShortcuts = shortcuts.some(({ id }) => id === "inventory") && salesShortcut
+    ? shortcuts.map((item) => item.id === "inventory" ? salesShortcut : item)
+    : shortcuts;
   const bell = entries.find(({ id }) => id === "notifications");
-  const nested = active && pathname !== active.href.split("?")[0] && active.id !== "customerApprovals";
   const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
 
   useEffect(() => {
@@ -64,26 +68,20 @@ export function AdminMobileNav({ locale, name, groups, roleNames, unread }: Prop
   function close() { dialog.current?.close(); }
   return <>
     <header className="admin-mobile-header">
-      {nested ? <Link className="admin-mobile-icon" href={active.href} aria-label={label("Back to " + active.label, "Retour à " + active.label)}><ArrowLeft aria-hidden="true" /></Link> :
-        <button className="admin-mobile-icon" onClick={() => open("menu")} aria-label={label("Open menu", "Ouvrir le menu")} aria-haspopup="dialog"><Menu aria-hidden="true" /></button>}
       <Link className="admin-mobile-brand" href={home?.href ?? `/${locale}/admin`} aria-label="ODEM"><Image src={logo} alt="ODEM" priority width={42} height={42} sizes="42px" /></Link>
-      {nested && <span className="admin-mobile-page-title">{active.label}</span>}
       <button className="admin-mobile-icon admin-mobile-search-button" onClick={() => open("search")} aria-label={label("Search", "Rechercher")} aria-haspopup="dialog"><Search aria-hidden="true" /></button>
       {bell && <Link className="admin-mobile-icon" href={bell.href} aria-label={unread ? label("Unread notifications", "Notifications non lues") : bell.label}><Bell aria-hidden="true" />{unread && <span className="admin-unread-dot" />}</Link>}
-      <button className="admin-mobile-icon admin-mobile-avatar" onClick={() => open("menu")} aria-label={label("Account", "Compte")} aria-haspopup="dialog">{initials}</button>
+      <button className="admin-mobile-icon" onClick={() => open("menu")} aria-label={label("Open menu", "Ouvrir le menu")} aria-haspopup="dialog"><Menu aria-hidden="true" /></button>
     </header>
     <nav className="admin-bottom-nav" aria-label={label("Primary navigation", "Navigation principale")}>
-      {[...(home ? [home] : []), ...shortcuts].map((item) => {
+      {[...(home ? [home] : []), ...mainShortcuts].map((item) => {
         const Icon = adminIcons[item.id];
         return <Link className="admin-bottom-link" href={item.href} key={item.id} aria-current={active?.id === item.id ? "page" : undefined}>
-          <span className="admin-bottom-icon"><Icon size={21} aria-hidden="true" /></span>
+          <span className="admin-bottom-icon">{item.id === "sales" ? <svg className="admin-xaf-icon" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="19" fill="none" stroke="currentColor" strokeWidth="3.5" /><path d="M17 11h18v4H21v7h12v4H21v11h-4V26h-3v-4h3z" fill="currentColor" /></svg> : <Icon size={21} aria-hidden="true" />}</span>
           <span>{item.shortLabel}</span>
         </Link>;
       })}
-      <button className="admin-bottom-link" onClick={() => open("menu")} aria-haspopup="dialog" aria-label={label("More sections", "Autres sections")}>
-        <span className="admin-bottom-icon"><Menu size={21} aria-hidden="true" /></span>
-        <span>{label("More", "Plus")}</span>
-      </button>
+      {profile && (() => { const Icon = adminIcons[profile.id]; return <Link className="admin-bottom-link" href={profile.href} key={profile.id} aria-current={active?.id === profile.id ? "page" : undefined}><span className="admin-bottom-icon"><Icon size={21} aria-hidden="true" /></span><span>{profile.shortLabel}</span></Link>; })()}
     </nav>
     <dialog className="admin-mobile-drawer" ref={dialog} aria-labelledby="admin-drawer-title" onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
       <div className="admin-drawer-inner">

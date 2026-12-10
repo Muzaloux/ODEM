@@ -83,21 +83,16 @@ export async function resolveCustomerPrice(input: { customerId: string; variantI
   const fixed = matchingAgreements.filter((agreement) => agreement.type === "FIXED_PRICE");
   if (fixed.length > 1 && fixed[0].packagingId === fixed[1].packagingId && fixed[0].effectiveFrom.getTime() === fixed[1].effectiveFrom.getTime()) throw new InventoryError("AMBIGUOUS_PRICE", "More than one approved customer price applies. Review the overlapping agreements.", 409);
   if (fixed[0]) return { amount: fixed[0].amount.toString(), currency: fixed[0].currency, source: "CUSTOMER_AGREEMENT_FIXED", agreementId: fixed[0].id, discountStacked: false };
-  const baseType = customer.pricingTier === "DISTRIBUTOR" ? "DISTRIBUTOR" : customer.pricingTier === "WHOLESALE" ? "WHOLESALE" : "RETAIL";
+  const baseType = "WHOLESALE" as const;
   const prices = await prisma.productPrice.findMany({ where: { variantId: variant.id, packagingId: input.packagingId ?? null, effectiveFrom: { lte: at }, OR: [{ expiresAt: null }, { expiresAt: { gt: at } }] }, orderBy: { effectiveFrom: "desc" } });
-  const promo = prices.find((price) => price.type === "PROMOTIONAL" && quantity.gte(price.minimumQuantity));
-  const tier = prices.find((price) => price.type === baseType && quantity.gte(price.minimumQuantity));
-  const selected = promo ?? tier;
-  let source = promo ? "PROMOTIONAL" : `TIER_${baseType}`;
+  const selected = prices.find((price) => price.type === baseType && quantity.gte(price.minimumQuantity));
+  let source = "WHOLESALE";
   if (!selected) throw new InventoryError("SELLING_PRICE_NOT_FOUND", "No current authorized selling price applies to this product.", 404);
   let amount = selected.amount;
   const discount = matchingAgreements.find((agreement) => agreement.type !== "FIXED_PRICE");
   if (discount) {
     amount = discount.type === "PERCENT_DISCOUNT" ? amount.mul(new Prisma.Decimal(1).sub(discount.amount.div(100))) : amount.sub(discount.amount);
     source = "CUSTOMER_AGREEMENT_DISCOUNT";
-  } else if (customer.discountPercent && customer.discountPercent.gt(0)) {
-    amount = amount.mul(new Prisma.Decimal(1).sub(customer.discountPercent.div(100)));
-    source = "CUSTOMER_DEFAULT_DISCOUNT";
   }
   if (amount.lt(0)) throw new InventoryError("INVALID_DISCOUNT", "The customer discount exceeds the selling price.", 409);
   return { amount: amount.toFixed(2), currency: selected.currency, source, agreementId: discount?.id ?? null, discountStacked: false };

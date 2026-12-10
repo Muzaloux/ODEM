@@ -21,8 +21,8 @@ export default async function ProductsPage({ params, searchParams }: { params: P
   const page = Math.max(1, Math.min(10000, Number.parseInt(queryParams.page ?? "1", 10) || 1));
   const grid = queryParams.view === "grid";
   const limit = 20;
-  const [canCreate, canViewInventory, canEdit, canPrice] =
-    ["products.create", "inventory.view", "products.update", "pricing.view"].map((permission) => permissions.has(permission));
+  const [canCreate, canViewInventory, canEdit] =
+    ["products.create", "inventory.view", "products.update"].map((permission) => permissions.has(permission));
   const where: Prisma.ProductWhereInput = {
     ...(category && { categoryId: category }),
     ...(search && { OR: [
@@ -41,7 +41,6 @@ export default async function ProductsPage({ params, searchParams }: { params: P
           baseUnit: true,
           batches: { where: canViewInventory ? undefined : { id: { in: [] } }, select: { remainingQuantity: true, expiryDate: true, status: true } },
           balances: { where: canViewInventory ? undefined : { id: { in: [] } }, select: { onHandQuantity: true, reservedQuantity: true } },
-          prices: { where: { type: "RETAIL", currency: "XAF", packagingId: null, effectiveFrom: { lte: new Date() }, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }], ...(canPrice ? {} : { id: { in: [] } }) }, orderBy: { effectiveFrom: "desc" }, take: 1, select: { amount: true } },
         } },
       },
     }),
@@ -61,11 +60,11 @@ export default async function ProductsPage({ params, searchParams }: { params: P
     const image = product.images[0];
     return {
       key: variant?.id ?? product.id, variant: variant?.id, name, sku: variant?.sku ?? "—", category: fr ? product.category.nameFr : product.category.nameEn,
+      description: fr ? product.descriptionFr || product.descriptionEn : product.descriptionEn || product.descriptionFr,
       unit: (fr ? variant?.baseUnit.nameFr : variant?.baseUnit.nameEn) ?? "—",
-      price: variant?.prices[0] ? new Intl.NumberFormat(locale, { style: "currency", currency: "XAF" }).format(Number(variant.prices[0].amount)) : "—",
       stock: available?.toString() ?? "—", status: product.status, publication: product.publication,
       link: `/${locale}/admin/products/${product.id}`,
-      thumb: image ? <Image src={productImageSrc(image.storageKey)} unoptimized alt="" width={48} height={48} className="admin-product-thumbnail" /> : <Package size={26} aria-hidden="true" />,
+      thumb: image ? <Image src={productImageSrc(image.storageKey)} unoptimized alt={(fr ? image.altTextFr : image.altTextEn) || name} width={48} height={48} className="admin-product-thumbnail" /> : <Package size={26} aria-hidden="true" />,
     };
   }));
 
@@ -85,11 +84,10 @@ export default async function ProductsPage({ params, searchParams }: { params: P
     {rows.length === 0 && <p>{fr ? "Aucun produit trouvé." : "No products found."}</p>}
     <div className={grid ? "employee-product-grid" : "employee-record-cards"}>
       {rows.map((row) => <article key={row.key} className="employee-record-card">
-        <div className="admin-product-cell">{row.thumb}<div><Link href={row.link}><strong>{row.name}</strong></Link><p className="muted">{row.sku} · {row.category}</p></div></div>
+        <div className="admin-product-cell">{row.thumb}<div><Link href={row.link}><strong>{row.name}</strong></Link><p className="muted">{row.sku} · {row.category}</p>{row.description && <p className="admin-product-description">{row.description}</p>}</div></div>
         <dl>
           <div><dt>{fr ? "Publication" : "Publication"}</dt><dd>{row.publication}</dd></div>
           {canViewInventory && <div><dt>{fr ? "Disponible" : "Available"}</dt><dd>{row.stock}</dd></div>}
-          {canPrice && <div><dt>{fr ? "Prix de détail" : "Retail price"}</dt><dd>{row.price}</dd></div>}
         </dl>
         <EmployeeRecordMenu locale={locale} record={row.name} actions={[
           { href: row.link, label: fr ? "Voir le produit" : "View product" },
@@ -107,11 +105,11 @@ export default async function ProductsPage({ params, searchParams }: { params: P
     </div>
     {!grid && rows.length > 0 && <div className="table-wrap employee-desktop-table"><table><thead><tr>
       <th>{fr ? "Produit" : "Product"}</th><th>{fr ? "Catégorie" : "Category"}</th><th>SKU</th><th>{fr ? "Unité" : "Unit"}</th>
-      {canViewInventory && <th>{fr ? "Disponibilité" : "Availability"}</th>}{canPrice && <th>{fr ? "Prix de détail" : "Retail price"}</th>}
+      {canViewInventory && <th>{fr ? "Disponibilité" : "Availability"}</th>}
       <th>{fr ? "Statut" : "Status"}</th><th>{fr ? "Publication" : "Publication"}</th>
     </tr></thead><tbody>{rows.map((row) => <tr key={row.key}>
       <td><Link className="admin-product-cell" href={row.link}>{row.thumb}{row.name}</Link></td><td>{row.category}</td><td>{row.sku}</td><td>{row.unit}</td>
-      {canViewInventory && <td>{row.stock}</td>}{canPrice && <td>{row.price}</td>}<td>{row.status}</td><td>{row.publication}</td>
+      {canViewInventory && <td>{row.stock}</td>}<td>{row.status}</td><td>{row.publication}</td>
     </tr>)}</tbody></table></div>}
     <nav className="employee-actions" aria-label={fr ? "Pagination des produits" : "Product pagination"}>
       {page > 1 && <Link className="button" href={href(page - 1)}>{fr ? "Précédent" : "Previous"}</Link>}

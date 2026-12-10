@@ -1,8 +1,9 @@
-import { Activity, BarChart3, Bell, Building2, ClipboardCheck, CreditCard, FileText, Globe, House, ListChecks, Package, ReceiptText, Settings, ShoppingCart, Tags, Target, Truck, Users, Wallet, Warehouse } from "lucide-react";
+import { Activity, BarChart3, Bell, Building2, CircleUserRound, ClipboardCheck, CreditCard, FileText, Globe, House, ListChecks, Package, ReceiptText, Settings, ShoppingCart, Tags, Target, Truck, Users, Wallet, Warehouse } from "lucide-react";
 
 const groups = [
   ["Overview", "Aperçu", [
     ["overview", "", "dashboard.view", House, "Home", "Accueil"],
+    ["profile", "/profile", "dashboard.view", CircleUserRound, "Profile", "Profil"],
     ["notifications", "/notifications", "notifications.view", Bell],
     ["customerApprovals", "/customers/approvals", "customers.portal.approvals.view", ClipboardCheck, "Approvals", "Validations"],
     ["followUps", "/tasks", "crm.tasks.view", ListChecks],
@@ -17,8 +18,10 @@ const groups = [
   ]],
   ["Products and inventory", "Produits et stocks", [
     ["products", "/products", "products.view", Package],
+    ["pricing", "/pricing", "pricing.view", Tags, "Pricing", "Tarifs"],
     ["categories", "/categories", "categories.manage", Tags],
     ["inventory", "/inventory", "warehouses.view", Warehouse, "Stock", "Stock"],
+    ["imageReview", "/image-review", "products.update", Package, "Image review", "Contrôle des images"],
   ]],
   ["Procurement", "Achats", [
     ["suppliers", "/suppliers", "suppliers.view", Building2],
@@ -50,7 +53,7 @@ export const adminIcons = Object.fromEntries(groups.flatMap(([, , items]) =>
 )) as Record<NavId, typeof House>;
 
 const generalManagerModules = new Set<NavId>([
-  "overview", "notifications", "customerApprovals", "customers", "products", "categories", "inventory", "finance", "documents", "website", "enquiries",
+  "overview", "profile", "notifications", "customerApprovals", "customers", "products", "pricing", "categories", "inventory", "finance", "documents", "website", "enquiries",
 ]);
 
 export function adminNavigation(locale: string, permissions: Set<string>, translate: (key: string) => string, roles: string[] = []): AdminGroup[] {
@@ -60,7 +63,7 @@ export function adminNavigation(locale: string, permissions: Set<string>, transl
     items: items.flatMap((item) => {
       const [id, path, permission, , en, fr] = item;
       const also = (item as readonly unknown[])[6] as string | undefined;
-      const allowed = id === "sales"
+      const allowed = id === "profile" ? true : id === "sales"
         ? ["quotations.manage", "orders.manage", "invoices.view"].some((key) => permissions.has(key))
         : id === "documents"
           ? ["invoices.view", "quotations.manage", "orders.manage", "deliveries.manage", "payments.manage", "reports.view", "purchases.view"].some((key) => permissions.has(key))
@@ -69,7 +72,14 @@ export function adminNavigation(locale: string, permissions: Set<string>, transl
             : permissions.has(permission);
       if (!allowed || (also && !permissions.has(also)) || (isGeneralManager && !generalManagerModules.has(id))) return [];
       const shortLabel = locale === "fr" ? fr : en;
-      const label = id === "finance" ? shortLabel! : id === "sales" ? (shortLabel ?? "Sales") : translate(id);
+      let translatedLabel: string;
+      try {
+        translatedLabel = translate(id);
+      } catch {
+        // Keep the workspace usable if a locale file is missing a navigation key.
+        translatedLabel = id.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`);
+      }
+      const label = id === "finance" ? shortLabel! : id === "sales" ? (shortLabel ?? "Sales") : translatedLabel;
       const salesType = permissions.has("quotations.manage") ? "QUOTATION" : permissions.has("orders.manage") ? "SALES_ORDER" : "INVOICE";
       const href = id === "sales" ? `/${locale}/admin${path}?type=${salesType}` : `/${locale}/admin${path}`;
       return [{ id, href, label, shortLabel: shortLabel ?? label }];
@@ -78,8 +88,8 @@ export function adminNavigation(locale: string, permissions: Set<string>, transl
 }
 
 const defaults: Record<string, NavId[]> = {
-  "Super Administrator": ["products", "sales", "customers"],
-  "General Manager": ["products", "categories", "inventory"],
+  "Super Administrator": ["products", "pricing", "inventory"],
+  "General Manager": ["products", "pricing", "inventory"],
   "Sales Agent": ["products", "sales", "customers", "leads"],
   "Stock Manager": ["products", "inventory", "categories"],
   Accountant: ["sales", "payments", "finance"],

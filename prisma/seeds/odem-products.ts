@@ -40,6 +40,28 @@ const products = [
   { slug: "lovely-chocolate", en: "Lovely Chocolate (product identification pending)", fr: "Chocolat Lovely (identification à confirmer)", brand: "Lovely", brandSlug: "lovely", category: "chocolate", public: false },
 ];
 
+const descriptions: Record<string, { en: string; fr: string }> = {
+  "mentos-white": { en: "Mentos White chewing gum supplied as a packaged confectionery item. Contact ODEM to confirm the pack format, case quantity and current availability.", fr: "Chewing-gum Mentos White vendu sous forme de confiserie emballée. Contactez ODEM pour confirmer le format, la quantité par carton et la disponibilité actuelle." },
+  "mentos-ice": { en: "Mentos Ice chewing gum supplied as a packaged confectionery item. Contact ODEM to confirm the pack format, case quantity and current availability.", fr: "Chewing-gum Mentos Ice vendu sous forme de confiserie emballée. Contactez ODEM pour confirmer le format, la quantité par carton et la disponibilité actuelle." },
+  "mentos-roll": { en: "Mentos mint confectionery in roll format. Contact ODEM to confirm the number of pieces per roll, case quantity and current availability.", fr: "Confiseries Mentos à la menthe en rouleau. Contactez ODEM pour confirmer le nombre de pièces par rouleau, la quantité par carton et la disponibilité actuelle." },
+  "red-bull": { en: "Red Bull Energy Drink supplied in cans. Contact ODEM to confirm the can volume, case configuration and current availability.", fr: "Boisson énergisante Red Bull vendue en canettes. Contactez ODEM pour confirmer le volume de la canette, le conditionnement par carton et la disponibilité actuelle." },
+  biskrem: { en: "Packaged Ülker Biskrem biscuits for retail or business supply. Contact ODEM to confirm the pack weight, case quantity and current availability.", fr: "Biscuits Biskrem Ülker conditionnés pour la vente au détail ou l’approvisionnement professionnel. Contactez ODEM pour confirmer le poids du paquet, la quantité par carton et la disponibilité actuelle." },
+  "pure-bliss-milk-cookies": { en: "Pure Bliss Premium Milk Cookies supplied in a retail pack. Contact ODEM to confirm pack weight, units per case and current availability.", fr: "Biscuits au lait Pure Bliss Premium vendus en paquet de détail. Contactez ODEM pour confirmer le poids du paquet, le nombre d’unités par carton et la disponibilité actuelle." },
+  "butter-snack": { en: "Mamuda Butter Snack shortbread biscuits in a packaged format. Contact ODEM to confirm pack weight, case quantity and current availability.", fr: "Sablés Mamuda Butter Snack proposés en paquet. Contactez ODEM pour confirmer le poids du paquet, la quantité par carton et la disponibilité actuelle." },
+  "everyday-petit-beurre": { en: "Everyday Petit Beurre biscuits supplied in a retail pack. Contact ODEM to confirm pack weight, units per case and current availability.", fr: "Biscuits Petit Beurre Everyday vendus en paquet de détail. Contactez ODEM pour confirmer le poids du paquet, le nombre d’unités par carton et la disponibilité actuelle." },
+  "mcvities-butter-shortbread": { en: "McVitie’s Butter Shortbread biscuits supplied in a retail pack. Contact ODEM to confirm pack weight, units per case and current availability.", fr: "Sablés au beurre McVitie’s vendus en paquet de détail. Contactez ODEM pour confirmer le poids du paquet, le nombre d’unités par carton et la disponibilité actuelle." },
+  "gillette-blue-ii": { en: "Gillette Blue II disposable razors supplied in a retail pack. Contact ODEM to confirm the number of razors per pack, case quantity and current availability.", fr: "Rasoirs jetables Gillette Blue II vendus en paquet de détail. Contactez ODEM pour confirmer le nombre de rasoirs par paquet, la quantité par carton et la disponibilité actuelle." },
+  "monsavon-authentique": { en: "Monsavon L’Authentique toilet soap supplied as a packaged bar. Contact ODEM to confirm bar weight, units per case and current availability.", fr: "Savon de toilette Monsavon L’Authentique vendu en pain emballé. Contactez ODEM pour confirmer le poids du pain, le nombre d’unités par carton et la disponibilité actuelle." },
+  "kiwi-black-shoe-polish": { en: "Kiwi Black shoe polish supplied in a tin. Contact ODEM to confirm the tin size, case configuration and current availability.", fr: "Cirage noir Kiwi vendu en boîte métallique. Contactez ODEM pour confirmer le format de la boîte, le conditionnement par carton et la disponibilité actuelle." },
+  "duracell-aaa": { en: "Duracell AAA alkaline batteries supplied in a retail pack. Contact ODEM to confirm the number of batteries per pack, case quantity and current availability.", fr: "Piles alcalines Duracell AAA vendues en paquet de détail. Contactez ODEM pour confirmer le nombre de piles par paquet, la quantité par carton et la disponibilité actuelle." },
+  "duracell-d": { en: "Duracell D alkaline batteries supplied in a retail pack. Contact ODEM to confirm the number of batteries per pack, case quantity and current availability.", fr: "Piles alcalines Duracell D vendues en paquet de détail. Contactez ODEM pour confirmer le nombre de piles par paquet, la quantité par carton et la disponibilité actuelle." },
+};
+
+const researchedPackages: Record<string, { nameEn: string; nameFr: string; unitsPerPackage: string }> = {
+  "red-bull": { nameEn: "Carton of 24 cans", nameFr: "Carton de 24 canettes", unitsPerPackage: "24" },
+  "everyday-petit-beurre": { nameEn: "Carton of 24 packs", nameFr: "Carton de 24 paquets", unitsPerPackage: "24" },
+};
+
 async function main() {
   const categories = await prisma.productCategory.findMany({ where: { slug: { in: [...new Set(products.map((item) => item.category))] } }, select: { id: true, slug: true } });
   const categoryIds = new Map(categories.map((category) => [category.slug, category.id]));
@@ -88,13 +110,25 @@ async function main() {
       created += 1;
     }
 
+    const detail = descriptions[item.slug];
+    if (detail) await prisma.product.update({ where: { id: product.id }, data: { descriptionEn: detail.en, descriptionFr: detail.fr } });
+
     if (product.variants.length === 0) {
       await prisma.productVariant.create({ data: { productId: product.id, nameEn: "Single item", nameFr: "À l’unité", baseUnitId: piece.id, isDefault: true } });
     }
 
+    const packageSample = researchedPackages[item.slug];
+    if (packageSample) {
+      const variant = product.variants[0] ?? await prisma.productVariant.findFirst({ where: { productId: product.id, active: true }, orderBy: { isDefault: "desc" }, select: { id: true } });
+      if (variant) {
+        const existingPackage = await prisma.productPackaging.findFirst({ where: { variantId: variant.id, unitId: piece.id, nameEn: packageSample.nameEn }, select: { id: true } });
+        if (!existingPackage) await prisma.productPackaging.create({ data: { variantId: variant.id, unitId: piece.id, nameEn: packageSample.nameEn, nameFr: packageSample.nameFr, unitsPerPackage: packageSample.unitsPerPackage } });
+      }
+    }
+
     if (item.image && product.images.length === 0) {
       const storageKey = `/catalogue/${item.image}`;
-      const file = path.join(process.cwd(), "public", "catalogue", item.image);
+      const file = path.join(process.cwd(), "private", "catalogue", item.image);
       const fileInfo = await stat(file);
       await prisma.productImage.create({
         data: {

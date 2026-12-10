@@ -18,7 +18,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
           include: {
             baseUnit: true,
             packagings: { include: { unit: true }, orderBy: { createdAt: "asc" } },
-            prices: { where: canSeeCosts ? {} : canManagePricing ? { type: { not: "PURCHASE_COST" } } : { type: { in: ["RETAIL", "WHOLESALE"] } }, orderBy: { effectiveFrom: "desc" } },
+            prices: { where: canSeeCosts ? {} : canManagePricing ? { type: { in: ["WHOLESALE", "PURCHASE_COST"] } } : { type: "WHOLESALE" }, orderBy: { effectiveFrom: "desc" } },
             balances: canSeeInventory ? { select: { onHandQuantity: true, reservedQuantity: true, unvaluedQuantity: true, averageUnitCost: canSeeCosts, ...(canSeeWarehouses ? { warehouse: { select: { id: true, name: true, code: true } } } : {}) } } : false,
             priceHistory: canSeeCosts && canSeePriceHistory ? { orderBy: { createdAt: "desc" }, take: 100 } : false,
           },

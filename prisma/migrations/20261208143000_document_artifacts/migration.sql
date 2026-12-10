@@ -1,3 +1,5 @@
+BEGIN;
+
 CREATE TABLE "DocumentArtifact" (
   "id" TEXT NOT NULL PRIMARY KEY,
   "documentId" TEXT NOT NULL REFERENCES "CommercialDocument"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -11,3 +13,5 @@ CREATE UNIQUE INDEX "DocumentArtifact_documentId_language_key" ON "DocumentArtif
 
 -- Supabase's public API must never expose archived commercial files.
 ALTER TABLE "DocumentArtifact" ENABLE ROW LEVEL SECURITY;
+
+COMMIT;

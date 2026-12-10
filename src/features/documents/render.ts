@@ -1,10 +1,15 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type RGB } from "pdf-lib";
+import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type RGB } from "pdf-lib";
 import { documentPalette as palette, type DocumentLanguage, type DocumentSettings } from "./config";
 
 export type DocumentSection = { title: string; text: string };
-export type DocumentTable = { columns: { title: string; width: number; right?: boolean }[]; rows: string[][] };
+export type DocumentPhoto = { key: string; bytes: Uint8Array; format: "jpeg" | "png" };
+export type DocumentTable = {
+  columns: { title: string; width: number; right?: boolean }[];
+  rows: string[][];
+  photos?: (DocumentPhoto | undefined)[];
+};
 export type CorporateDocument = {
   title: string;
   reference: string;
@@ -148,7 +153,15 @@ export async function renderCorporatePdf(doc: CorporateDocument, settings: Docum
   for (const party of doc.parties ?? []) section(party);
 
   if (doc.table) {
-    const { columns, rows } = doc.table;
+    const { columns, rows, photos } = doc.table;
+    const embedded = new Map<string, PDFImage>();
+    for (const photo of photos ?? []) {
+      if (!photo || embedded.has(photo.key)) continue;
+      try {
+        const item = photo.format === "png" ? await pdf.embedPng(photo.bytes) : await pdf.embedJpg(photo.bytes);
+        embedded.set(photo.key, item);
+      } catch { /* The catalogue remains usable if an uploaded image is corrupt. */ }
+    }
     const sizes = columns.map(col => WIDTH * col.width / 100);
     const lefts = sizes.map((_, i) => M + sizes.slice(0, i).reduce((sum, x) => sum + x, 0));
     const header = columns.map((col, i) => wrap(col.title, sizes[i] - 10, bold, 8.5));
@@ -162,7 +175,9 @@ export async function renderCorporatePdf(doc: CorporateDocument, settings: Docum
     tableHead();
     rows.forEach((row, index) => {
       const cells = columns.map((_, i) => wrap(row[i] ?? "", sizes[i] - 10, regular, 8.5));
-      const count = Math.max(...cells.map(rows => rows.length));
+      const photo = photos?.[index];
+      const artwork = photo && embedded.get(photo.key);
+      const count = Math.max(artwork ? 5 : 1, ...cells.map(rows => rows.length));
       let offset = 0;
       while (offset < count) {
         const remaining = count - offset;
@@ -175,6 +190,10 @@ export async function renderCorporatePdf(doc: CorporateDocument, settings: Docum
         const take = Math.min(room, remaining);
         const height = take * 11 + 8;
         if (index % 2 === 0) rect(M, y, WIDTH, height, paper);
+        if (artwork && offset === 0) {
+          const artworkSize = artwork.scaleToFit(sizes[0] - 12, Math.min(46, height - 8));
+          page.drawImage(artwork, { x: M + (sizes[0] - artworkSize.width) / 2, y: y - 4 - artworkSize.height, ...artworkSize });
+        }
         cells.forEach((cell, i) => cell.slice(offset, offset + take).forEach((item, j) =>
           text(item, lefts[i] + 5, y - 12 - j * 11, 8.5, regular, ink, columns[i].right ? lefts[i] + sizes[i] - 5 : undefined)));
         y -= height;

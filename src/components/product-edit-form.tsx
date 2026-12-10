@@ -9,9 +9,8 @@ import { productImageSrc } from "@/lib/product-image";
 
 type Choice = { id: string; nameEn: string; nameFr: string };
 type UnitChoice = Choice & { code: string };
-type ProductImageRow = { id: string; storageKey: string; altTextEn: string | null; altTextFr: string | null; mimeType: string; isPrimary: boolean };
-type VariantPrice = { id: string; type: string; amount: string; currency: string; minimumQuantity: string; expiresAt: string | null };
-type VariantData = { id: string; nameEn: string | null; nameFr: string | null; sku: string | null; barcode: string | null; baseUnitCode: string; countable: boolean; trackBatch: boolean; trackExpiry: boolean; minimumStock: string; minimumSellingQuantity: string; active: boolean; prices: VariantPrice[] };
+type ProductImageRow = { id: string; storageKey: string; altTextEn: string | null; altTextFr: string | null; mimeType: string; isPrimary: boolean; imageType: string; packagingId: string | null; sourceUrl: string | null; reuseStatus: string; sortOrder: number };
+type VariantData = { id: string; nameEn: string | null; nameFr: string | null; sku: string | null; barcode: string | null; baseUnitCode: string; countable: boolean; trackBatch: boolean; trackExpiry: boolean; minimumStock: string; minimumSellingQuantity: string; active: boolean; packagings: { id: string; nameEn: string; nameFr: string; unitsPerPackage: string }[] };
 type ProductData = {
   id: string;
   nameEn: string;
@@ -37,7 +36,7 @@ type ProductData = {
   variants: VariantData[];
 };
 
-export function ProductEditForm({ product, categories, brands, units, locale, canPublish, canArchive, canManagePricing, canManageCosts }: {
+export function ProductEditForm({ product, categories, brands, units, locale, canPublish, canArchive }: {
   product: ProductData;
   categories: Choice[];
   brands: Choice[];
@@ -45,13 +44,14 @@ export function ProductEditForm({ product, categories, brands, units, locale, ca
   locale: string;
   canPublish: boolean;
   canArchive: boolean;
-  canManagePricing: boolean;
-  canManageCosts: boolean;
 }) {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const router = useRouter();
   const fr = locale === "fr";
+  const previewImage = product.images.find((image) => image.imageType === "PRIMARY_WHOLESALE") ?? product.images.find((image) => image.isPrimary) ?? product.images[0];
+  const previewPackaging = product.variants.find((variant) => variant.active)?.packagings[0];
+  const previewBrand = brands.find((brand) => brand.id === product.brandId)?.nameEn;
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -110,6 +110,9 @@ export function ProductEditForm({ product, categories, brands, units, locale, ca
     setBusy(true);
     const upload = new FormData();
     files.forEach((file) => upload.append("files", file));
+    upload.append("imageType", String(formData.get("imageType") || "INDIVIDUAL_PRODUCT"));
+    upload.append("packagingId", String(formData.get("packagingId") || ""));
+    upload.append("sourceUrl", String(formData.get("sourceUrl") || ""));
     const response = await fetch("/api/admin/products/" + product.id + "/images", { method: "POST", body: upload });
     const body = await response.json();
     setBusy(false);
@@ -131,6 +134,19 @@ export function ProductEditForm({ product, categories, brands, units, locale, ca
       return;
     }
     setMessage(fr ? "Image supprimée." : "Image removed.");
+    router.refresh();
+  }
+
+  async function saveImageMetadata(event: React.FormEvent<HTMLFormElement>, image: ProductImageRow) {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(event.currentTarget));
+    const response = await fetch(`/api/admin/products/${product.id}/images/${image.id}`, {
+      method: "PATCH", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ imageType: values.imageType, packagingId: values.packagingId, sourceUrl: values.sourceUrl, reuseStatus: values.reuseStatus, sortOrder: Number(values.sortOrder), isPrimary: values.isPrimary === "on" }),
+    });
+    const body = await response.json();
+    if (!response.ok) { setMessage(body.error ?? (fr ? "Impossible de mettre à jour l’image." : "Could not update image.")); return; }
+    setMessage(fr ? "Image mise à jour." : "Image updated.");
     router.refresh();
   }
 
@@ -209,32 +225,6 @@ export function ProductEditForm({ product, categories, brands, units, locale, ca
     router.refresh();
   }
 
-  async function addPrice(event: React.FormEvent<HTMLFormElement>, variantId: string) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const values = Object.fromEntries(new FormData(form));
-    const response = await fetch("/api/admin/product-prices", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        variantId,
-        type: values.type,
-        amount: values.amount,
-        minimumQuantity: values.minimumQuantity || "1",
-        expiresAt: values.expiresAt || undefined,
-        reason: values.reason,
-      }),
-    });
-    const body = await response.json();
-    if (!response.ok) {
-      setMessage(body.error ?? (fr ? "Impossible d’enregistrer le prix." : "Could not save price."));
-      return;
-    }
-    form.reset();
-    setMessage(fr ? "Nouveau prix enregistré." : "New price saved.");
-    router.refresh();
-  }
-
   return <div className="product-editor">
     <form id="product-editor" className="panel product-editor-form" onSubmit={save}>
       <h2>{fr ? "Informations du produit" : "Product details"}</h2>
@@ -253,8 +243,8 @@ export function ProductEditForm({ product, categories, brands, units, locale, ca
         <label>{fr ? "Longueur (cm)" : "Length (cm)"}<input name="lengthCm" inputMode="decimal" defaultValue={product.lengthCm ?? ""} /></label>
         <label>{fr ? "Largeur (cm)" : "Width (cm)"}<input name="widthCm" inputMode="decimal" defaultValue={product.widthCm ?? ""} /></label>
         <label>{fr ? "Hauteur (cm)" : "Height (cm)"}<input name="heightCm" inputMode="decimal" defaultValue={product.heightCm ?? ""} /></label>
-        <label>{fr ? "Description anglaise" : "English description"}<textarea name="descriptionEn" rows={4} maxLength={5000} defaultValue={product.descriptionEn ?? ""} /></label>
-        <label>{fr ? "Description française" : "French description"}<textarea name="descriptionFr" rows={4} maxLength={5000} defaultValue={product.descriptionFr ?? ""} /></label>
+        <label>{fr ? "Description anglaise" : "English description"}<small className="muted">{fr ? "Précisez le type de produit, le format, le contenu du paquet et les caractéristiques confirmées." : "Include the product type, pack format, pack contents and confirmed specifications."}</small><textarea name="descriptionEn" rows={5} maxLength={5000} defaultValue={product.descriptionEn ?? ""} /></label>
+        <label>{fr ? "Description française" : "French description"}<small className="muted">{fr ? "Ajoutez les mêmes caractéristiques en français. Évitez les détails non vérifiés." : "Add the same product details in French. Avoid unverified specifications."}</small><textarea name="descriptionFr" rows={5} maxLength={5000} defaultValue={product.descriptionFr ?? ""} /></label>
         <label>{fr ? "Notes internes" : "Internal notes"}<textarea name="internalNotes" rows={3} maxLength={5000} defaultValue={product.internalNotes ?? ""} /></label>
       </div>
       {canPublish && <fieldset className="product-publishing-options">
@@ -287,21 +277,7 @@ export function ProductEditForm({ product, categories, brands, units, locale, ca
         </div>
         <button className="button">{fr ? "Enregistrer la variante" : "Save variant"}</button>
       </form>)}
-      {canManagePricing && <div id="product-pricing" />}
-      {canManagePricing && product.variants.map((variant) => <section className="variant-pricing" key={variant.id}>
-        <h3>{fr ? "Tarifs" : "Pricing"} · {variant.sku || variant.nameEn || product.nameEn}</h3>
-        {variant.prices.length > 0
-          ? <ul>{variant.prices.map((price) => <li key={price.id}>{price.type.replaceAll("_", " ")} · {price.amount} {price.currency} / {price.minimumQuantity}{price.expiresAt ? " · " + (fr ? "Expire le " : "Expires ") + new Date(price.expiresAt).toLocaleDateString(locale) : ""}</li>)}</ul>
-          : <p className="muted">{fr ? "Aucun tarif actif." : "No active price."}</p>}
-        <form className="price-editor-form" onSubmit={(event) => void addPrice(event, variant.id)}>
-          <label>{fr ? "Type de tarif" : "Price type"}<select name="type" defaultValue="RETAIL"><option value="RETAIL">{fr ? "Détail" : "Retail"}</option><option value="WHOLESALE">{fr ? "Gros" : "Wholesale"}</option><option value="DISTRIBUTOR">{fr ? "Distributeur" : "Distributor"}</option><option value="PROMOTIONAL">{fr ? "Promotionnel" : "Promotional"}</option>{canManageCosts && <option value="PURCHASE_COST">{fr ? "Coût d’achat" : "Purchase cost"}</option>}</select></label>
-          <label>{fr ? "Montant" : "Amount"}<input name="amount" required inputMode="decimal" /></label>
-          <label>{fr ? "Quantité minimale" : "Minimum quantity"}<input name="minimumQuantity" defaultValue="1" required inputMode="decimal" /></label>
-          <label>{fr ? "Date d’expiration (facultatif)" : "Expiry date (optional)"}<input name="expiresAt" type="date" /></label>
-          <label>{fr ? "Motif du changement" : "Reason for change"}<input name="reason" required minLength={5} maxLength={500} /></label>
-          <button className="button">{fr ? "Enregistrer le tarif" : "Save price"}</button>
-        </form>
-      </section>)}
+
       <details className="product-add-variant">
         <summary className="button">{fr ? "Ajouter une variante" : "Add variant"}</summary>
         <form className="product-variant-editor" onSubmit={addVariant}>
@@ -324,14 +300,31 @@ export function ProductEditForm({ product, categories, brands, units, locale, ca
 
     <section id="product-images" className="panel product-images-panel">
       <h2>{fr ? "Images du produit" : "Product images"}</h2>
+      <article className="product-image-card-preview">
+        <strong>{fr ? "Aperçu de la fiche catalogue" : "Catalogue card preview"}</strong>
+        <div>{previewImage ? <Image src={productImageSrc(previewImage.storageKey)} alt="" width={96} height={96} unoptimized /> : <span className="product-image-preview-empty">{fr ? "Image à ajouter" : "Add a product image"}</span>}
+          <section><small>{previewBrand ?? (fr ? "Marque à confirmer" : "Brand to confirm")}</small><b>{fr ? product.nameFr || product.nameEn : product.nameEn}</b><span>{previewPackaging ? `${fr ? previewPackaging.nameFr : previewPackaging.nameEn} · ${previewPackaging.unitsPerPackage}` : (fr ? "Conditionnement à confirmer" : "Packaging to confirm")}</span><span>{fr ? "Prix de gros sur devis" : "Wholesale price in quotation"}</span></section>
+        </div>
+      </article>
       {product.images.length > 0 && <div className="product-image-list">
         {product.images.map((image) => <article className="product-image-row" key={image.id}>
           <Image src={productImageSrc(image.storageKey)} alt={fr ? image.altTextFr ?? product.nameFr ?? product.nameEn : image.altTextEn ?? product.nameEn} width={110} height={90} unoptimized />
-          <span>{image.isPrimary ? (fr ? "Image principale" : "Primary image") : image.mimeType}</span>
+          <form className="product-image-meta" onSubmit={(event) => void saveImageMetadata(event, image)}>
+            <label>{fr ? "Type d’image" : "Image type"}<select name="imageType" defaultValue={image.imageType}><option value="PRIMARY_WHOLESALE">{fr ? "Principale de gros" : "Primary wholesale"}</option><option value="CARTON">{fr ? "Carton" : "Carton"}</option><option value="MULTIPACK">Multipack</option><option value="INDIVIDUAL_PRODUCT">{fr ? "Produit individuel" : "Individual product"}</option><option value="PACKAGING_DETAIL">{fr ? "Détail de l’emballage" : "Packaging detail"}</option></select></label>
+            <label>{fr ? "Conditionnement associé" : "Associated package"}<select name="packagingId" defaultValue={image.packagingId ?? ""}><option value="">{fr ? "Image générale du produit" : "General product image"}</option>{product.variants.flatMap((variant) => variant.packagings.map((packaging) => <option key={packaging.id} value={packaging.id}>{fr ? packaging.nameFr : packaging.nameEn} · {packaging.unitsPerPackage}</option>))}</select></label>
+            <label>{fr ? "Source" : "Source URL"}<input name="sourceUrl" type="url" defaultValue={image.sourceUrl ?? ""} placeholder="https://…" /></label>
+            <label>{fr ? "Droits d’utilisation" : "Reuse permission"}<select name="reuseStatus" defaultValue={image.reuseStatus}><option value="UNVERIFIED">{fr ? "À vérifier" : "Unverified"}</option><option value="PERMITTED">{fr ? "Autorisé" : "Permitted"}</option><option value="PROHIBITED">{fr ? "Non autorisé" : "Prohibited"}</option></select></label>
+            <label>{fr ? "Ordre" : "Gallery order"}<input name="sortOrder" type="number" min="0" max="10000" defaultValue={image.sortOrder} /></label>
+            <label className="product-editor-check"><input name="isPrimary" type="checkbox" defaultChecked={image.isPrimary} />{fr ? "Image principale" : "Primary image"}</label>
+            <button className="button">{fr ? "Enregistrer l’image" : "Save image settings"}</button>
+          </form>
           <button type="button" className="button user-action-delete" onClick={() => void removeImage(image)}>{fr ? "Supprimer" : "Remove"}</button>
         </article>)}
       </div>}
       <form className="product-image-upload" onSubmit={uploadImages}>
+        <label>{fr ? "Type d’image" : "Image type"}<select name="imageType"><option value="INDIVIDUAL_PRODUCT">{fr ? "Produit individuel" : "Individual product"}</option><option value="PRIMARY_WHOLESALE">{fr ? "Principale de gros" : "Primary wholesale"}</option><option value="CARTON">{fr ? "Carton" : "Carton"}</option><option value="MULTIPACK">Multipack</option><option value="PACKAGING_DETAIL">{fr ? "Détail de l’emballage" : "Packaging detail"}</option></select></label>
+        <label>{fr ? "Conditionnement associé" : "Associated package"}<select name="packagingId"><option value="">{fr ? "Image générale du produit" : "General product image"}</option>{product.variants.flatMap((variant) => variant.packagings.map((packaging) => <option key={packaging.id} value={packaging.id}>{fr ? packaging.nameFr : packaging.nameEn} · {packaging.unitsPerPackage}</option>))}</select></label>
+        <label>{fr ? "URL source (facultative)" : "Source URL (optional)"}<input name="sourceUrl" type="url" placeholder="https://…" /></label>
         <ProductImageInput locale={locale} name="files" />
         <p className="muted">{fr ? "Jusqu’à 5 images JPEG, PNG ou WebP, 4 Mo au total par envoi." : "Up to 5 JPEG, PNG or WebP images, 4 MB total per upload."}</p>
         <button className="button" disabled={busy}>{fr ? "Charger les images" : "Upload images"}</button>

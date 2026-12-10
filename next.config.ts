@@ -4,7 +4,11 @@ import createIntlPlugin from "next-intl/plugin";
 const withNextIntl = createIntlPlugin("./src/i18n/request.ts");
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  outputFileTracingIncludes: { "/api/portal/media/[filename]": ["./private/catalogue/**/*"], "/*": ["./public/odem-logo.png"] },
+  outputFileTracingIncludes: {
+    "/api/portal/media/[filename]": ["./private/catalogue/**/*"],
+    "/api/admin/document-exports/*": ["./private/catalogue/**/*"],
+    "/*": ["./public/odem-logo.png"],
+  },
   async headers() {
     const development = process.env.NODE_ENV !== "production";
     const supabaseOrigin = (() => {

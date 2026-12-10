@@ -80,8 +80,8 @@ export function ProductCreateForm({ categories, units, locale }: { categories: O
       <label>SKU<input name="sku" maxLength={80} /></label>
       <ProductBarcodeInput locale={locale} maxLength={80} />
       <label>{fr ? "Stock minimum" : "Minimum stock"}<input name="minimumStock" inputMode="decimal" defaultValue="0" /></label>
-      <label>{fr ? "Description (anglais)" : "Description (English)"}<textarea name="descriptionEn" rows={3} maxLength={5000} /></label>
-      <label>{fr ? "Description (français)" : "Description (French)"}<textarea name="descriptionFr" rows={3} maxLength={5000} /></label>
+      <label>{fr ? "Description (anglais)" : "Description (English)"}<small className="muted">{fr ? "Précisez le type de produit, le format, le contenu du paquet et les détails confirmés." : "Include the product type, pack format, pack contents and confirmed specifications."}</small><textarea name="descriptionEn" rows={4} maxLength={5000} /></label>
+      <label>{fr ? "Description (français)" : "Description (French)"}<small className="muted">{fr ? "Ajoutez les mêmes caractéristiques en français. Évitez les détails non vérifiés." : "Add the same product details in French. Avoid unverified specifications."}</small><textarea name="descriptionFr" rows={4} maxLength={5000} /></label>
       <label>{fr ? "Notes internes" : "Internal notes"}<textarea name="internalNotes" rows={3} maxLength={5000} /></label>
       <label className="product-create-check"><input type="checkbox" name="trackBatch" />{fr ? "Suivre les lots" : "Track batches"}</label>
       <label className="product-create-check"><input type="checkbox" name="trackExpiry" />{fr ? "Suivre les dates d’expiration" : "Track expiry dates"}</label>
